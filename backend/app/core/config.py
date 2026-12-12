@@ -92,6 +92,21 @@ class Settings(BaseSettings):
             return [item.strip() for item in text.split(",") if item.strip()]
         return value
 
+    @field_validator("database_url")
+    @classmethod
+    def _pin_postgres_driver(cls, value: str) -> str:
+        """Use psycopg 3 for every Postgres URL.
+
+        Hosts hand out plain ``postgres://`` or ``postgresql://`` URLs, which
+        SQLAlchemy maps to psycopg2 - a driver this project does not ship. The
+        scheme is rewritten here so the app and Alembic agree on one driver.
+        """
+        if value.startswith("postgres://"):
+            value = "postgresql://" + value[len("postgres://") :]
+        if value.startswith("postgresql://"):
+            value = "postgresql+psycopg://" + value[len("postgresql://") :]
+        return value
+
     @field_validator("jwt_secret")
     @classmethod
     def _secret_not_blank(cls, value: str) -> str:

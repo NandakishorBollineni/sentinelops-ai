@@ -31,3 +31,19 @@ def test_cors_origins_accepts_comma_separated_origins(monkeypatch):
 def test_cors_origins_still_accepts_a_json_array(monkeypatch):
     settings = _settings(monkeypatch, '["https://a.example"]')
     assert settings.cors_origins == ["https://a.example"]
+
+
+def test_database_url_pins_the_psycopg_driver(monkeypatch):
+    """Render hands out postgresql://, which SQLAlchemy maps to psycopg2."""
+    monkeypatch.setenv("SENTINELOPS_DATABASE_URL", "postgresql://u:p@h:5432/db")
+    assert Settings(_env_file=None).database_url == "postgresql+psycopg://u:p@h:5432/db"
+
+
+def test_heroku_style_database_url_is_normalised(monkeypatch):
+    monkeypatch.setenv("SENTINELOPS_DATABASE_URL", "postgres://u:p@h:5432/db")
+    assert Settings(_env_file=None).database_url == "postgresql+psycopg://u:p@h:5432/db"
+
+
+def test_sqlite_urls_are_left_alone(monkeypatch):
+    monkeypatch.setenv("SENTINELOPS_DATABASE_URL", "sqlite+pysqlite:///./x.db")
+    assert Settings(_env_file=None).database_url == "sqlite+pysqlite:///./x.db"

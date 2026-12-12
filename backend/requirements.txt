@@ -11,14 +11,17 @@ bcrypt==4.2.1
 python-multipart==0.0.20
 email-validator==2.2.0
 langgraph==0.2.60
+psycopg[binary]==3.2.3
 
 # Test-only
 pytest==8.3.4
 pytest-asyncio==0.25.0
 httpx==0.28.1
 
-# Planned, deliberately not installed in Phase 1-2 (see docs/architecture/roadmap.md):
-#   psycopg[binary]     - Postgres driver, Phase 2 deployment target
-#   pgvector            - embeddings, Phase 5
+# Planned, deliberately not installed yet (see docs/architecture/roadmap.md):
+#   pgvector            - embeddings, Phase 5. Not installed because the free
+#                         Render Postgres does not ship the extension; without
+#                         the Python package the embedding column degrades to
+#                         TEXT and no CREATE EXTENSION is attempted.
 #   boto3               - real AWS provider, Phase 3
 #   redis, celery       - queues, Phase 4
