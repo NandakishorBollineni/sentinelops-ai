@@ -1,9 +1,27 @@
 # Agent graph (Phase 4 design)
 
-Status: **designed, not built.** Nothing in this document runs today. It is written now
-because the Phase 2 foundation was shaped to receive it: the provider interface, the
-incident event timeline, the audit trail and the state machine are the seams the graph
-plugs into.
+Status: **built** (Phase 4). The graph, the nine nodes, the contracts, the budgets and the
+deterministic fake model are in `backend/app/agents/` and `backend/app/orchestration/`, and
+`POST /api/v1/incidents/{id}/investigate` runs them. RAG retrieval (section 3, node 6) and
+remediation execution (node 8's post-action verification) remain Phase 5-6; everything
+marked "implemented" below is exercised by `tests/test_agents.py`.
+
+## 0. The boundary that matters most
+
+Only the root-cause agent can produce a `Hypothesis`. The deployment agent returns
+`CorrelationFinding` objects: a deployment id, a version, a timestamp delta and an explicit
+`causation_status` of `correlated_in_time` or `not_correlated`. That type has no confidence
+field, no evidence list, and its `to_hypothesis()` raises `TypeError`.
+
+This is enforced by types, not by a prompt:
+
+* `CorrelationFinding.to_hypothesis()` -> `TypeError`
+* `Hypothesis.model_validate(finding.model_dump())` -> validation error (extra fields
+  forbidden, required fields missing)
+* `DeploymentAnalysis` has no `hypotheses` field at all
+
+`tests/test_agents.py` asserts all three. An interviewer can be shown the failing
+construction, which is more convincing than a claim about prompt wording.
 
 ## 1. Principle: agents are typed nodes, not chatbots
 

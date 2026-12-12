@@ -24,7 +24,9 @@ from app.schemas.incident import (
     IncidentOut,
     IncidentTransitionRequest,
 )
+from app.agents.contracts import InvestigationReport
 from app.services.incident_service import IncidentService
+from app.services.investigation_service import InvestigationService
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -177,3 +179,21 @@ def add_note(
     detail.events = [IncidentEventOut.model_validate(event) for event in events]
     detail.allowed_transitions = service.transitions_for(incident)
     return detail
+
+
+@router.post(
+    "/{incident_id}/investigate",
+    response_model=InvestigationReport,
+    summary="Run the investigation graph over this incident (responder+)",
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+)
+def investigate(
+    incident_id: uuid.UUID,
+    principal: Principal = Depends(require_min_role(OrgRole.RESPONDER)),
+    service: IncidentService = Depends(get_incident_service),
+) -> InvestigationReport:
+    # The graph runs over the incident's service; it never mutates the incident
+    # itself, the service below applies only transitions the state machine allows.
+    investigation = InvestigationService(service.session, service.organization_id)
+    _incident, report = investigation.investigate(incident_id, actor_id=principal.user_id)
+    return report

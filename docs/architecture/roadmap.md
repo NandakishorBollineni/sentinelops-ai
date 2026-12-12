@@ -36,13 +36,18 @@ incidents list; 67 passing tests.
 - Exit criteria: reads return real data in a test account, and the provider refuses loudly
   when credentials or permissions are missing.
 
-## Phase 4 - Agent orchestration
-- LangGraph state graph, the nine nodes, structured evidence, budgets, retries,
-  checkpoints, per-step traces persisted to `agent_executions`.
-- Model provider abstraction with a deterministic fake for tests (no paid API needed).
-- Exit criteria: a scenario runs end to end on mock telemetry and produces ranked
-  hypotheses whose every claim cites an evidence id; a budget-exhausted run escalates
-  instead of guessing.
+## Phase 4 - Agent orchestration (done, with two gaps)
+- LangGraph state graph over nine typed nodes, structured evidence with provenance,
+  conditional routing, step budget with an early stop, MemorySaver checkpointing, per-step
+  timings, model-call counting.
+- Model abstraction with a deterministic fake, so nothing needs a paid API.
+- The deployment/root-cause boundary is type-enforced (see agent-graph.md section 0).
+- Exit criteria met: the graph runs all nine nodes over a scenario, every hypothesis cites
+  collected evidence, an investigation with no service reference refuses to produce a root
+  cause, and a budget-exhausted run stops and reports instead of guessing. 112 tests pass.
+- **Gaps, honestly:** per-step traces are stored in the incident event payload, not yet in
+  an `agent_executions` table; node-level retries with backoff and a real LangGraph
+  checkpointer (Postgres-backed) land with Phase 6 when execution makes them matter.
 
 ## Phase 5 - Investigation intelligence
 - Log, metric, deployment and dependency analysis producing real evidence.
