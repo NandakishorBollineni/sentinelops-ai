@@ -1,0 +1,88 @@
+{
+  "id": "application_500_errors",
+  "title": "HTTP 500 spike on checkout-api",
+  "summary": "26% of checkout requests returning 500 after a payment client bump.",
+  "severity_hint": "sev2",
+  "service": {
+    "name": "checkout-api",
+    "provider_ref": "i-checkout-02",
+    "environment": "production",
+    "tier": "critical",
+    "owner_team": "checkout-team"
+  },
+  "topology": [
+    {
+      "upstream": "api-gateway",
+      "downstream": "checkout-api",
+      "kind": "http"
+    },
+    {
+      "upstream": "checkout-api",
+      "downstream": "payments-gateway",
+      "kind": "http"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "error_rate",
+      "unit": "percent",
+      "baseline": 0.4,
+      "peak": 26.0,
+      "shape": "ramp"
+    },
+    {
+      "metric": "latency_p99_ms",
+      "unit": "milliseconds",
+      "baseline": 180,
+      "peak": 300,
+      "shape": "ramp"
+    },
+    {
+      "metric": "request_rate",
+      "unit": "requests_per_second",
+      "baseline": 140,
+      "peak": 132,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 10,
+      "level": "error",
+      "message": "unhandled exception: KeyError 'payment_intent' on POST /checkout"
+    },
+    {
+      "offset_minutes": 9,
+      "level": "error",
+      "message": "upstream timeout: payment-gateway after 5000ms"
+    },
+    {
+      "offset_minutes": 5,
+      "level": "error",
+      "message": "unhandled exception: AttributeError in payment client v4.2"
+    },
+    {
+      "offset_minutes": 1,
+      "level": "info",
+      "message": "health check 200 in 3ms"
+    }
+  ],
+  "deployments": [
+    {
+      "hours_before": 1,
+      "version": "4.2.0",
+      "change_summary": "bump payment client 4.1 -> 4.2"
+    }
+  ],
+  "expected_root_cause": "Payment client 4.2 changed the response shape, so checkout reads a missing key and returns 500.",
+  "expected_evidence": [
+    "log:KeyError payment_intent",
+    "metric:error_rate above 20%",
+    "deployment:payment client bump 1h before onset"
+  ],
+  "safe_remediation": "roll back the payment client to 4.1.0",
+  "verification_criteria": [
+    "error_rate below 1% for 5 minutes",
+    "no KeyError payment_intent in logs"
+  ]
+}

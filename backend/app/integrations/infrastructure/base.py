@@ -54,8 +54,31 @@ class MetricPoint:
 
 
 @dataclass(frozen=True)
+class TopologyEdge:
+    upstream: str
+    downstream: str
+    kind: str
+
+
+@dataclass(frozen=True)
+class Topology:
+    root: str
+    edges: tuple[TopologyEdge, ...]
+    provenance: DataProvenance
+
+    def neighbours(self, ref: str) -> list[str]:
+        out: list[str] = []
+        for edge in self.edges:
+            if edge.upstream == ref:
+                out.append(edge.downstream)
+            elif edge.downstream == ref:
+                out.append(edge.upstream)
+        return sorted(set(out))
+
+
+@dataclass(frozen=True)
 class MetricSeries:
-    metric: MetricName
+    metric: str
     unit: str
     points: tuple[MetricPoint, ...]
     provenance: DataProvenance
@@ -120,7 +143,7 @@ class InfrastructureProvider(abc.ABC):
 
     @abc.abstractmethod
     def query_metrics(
-        self, provider_ref: str, metric: MetricName, *, window_minutes: int = 60,
+        self, provider_ref: str, metric: str, *, window_minutes: int = 60,
         step_minutes: int = 1,
     ) -> MetricSeries: ...
 
@@ -132,6 +155,9 @@ class InfrastructureProvider(abc.ABC):
 
     @abc.abstractmethod
     def list_deployments(self, provider_ref: str, *, limit: int = 10) -> list[Deployment]: ...
+
+    @abc.abstractmethod
+    def get_topology(self, provider_ref: str) -> Topology: ...
 
     # -- writes (only ever called by the approval engine, Phase 6) -----
     @abc.abstractmethod

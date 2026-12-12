@@ -22,6 +22,7 @@ from app.db.session import get_db
 from app.models.enums import OrgRole
 from app.models.organization import Organization, OrganizationMember
 from app.models.user import User
+from app.repositories.alert_repository import AlertRepository
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.incident_repository import IncidentRepository
 from app.repositories.organization_repository import OrganizationRepository
@@ -153,3 +154,10 @@ def get_audit_repo(
     session: Session = Depends(get_db),
 ) -> AuditRepository:
     return AuditRepository(session, principal.organization_id)
+
+
+def get_alert_repo(
+    principal: Principal = Depends(require_org_principal),
+    session: Session = Depends(get_db),
+) -> AlertRepository:
+    return AlertRepository(session, principal.organization_id)

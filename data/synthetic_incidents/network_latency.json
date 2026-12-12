@@ -1,0 +1,76 @@
+{
+  "id": "network_latency",
+  "title": "Network latency between api-gateway and catalog-api",
+  "summary": "p99 140ms to 1100ms with no application errors.",
+  "severity_hint": "sev3",
+  "service": {
+    "name": "catalog-api",
+    "provider_ref": "i-catalog-01",
+    "environment": "production",
+    "tier": "high",
+    "owner_team": "catalog-team"
+  },
+  "topology": [
+    {
+      "upstream": "api-gateway",
+      "downstream": "catalog-api",
+      "kind": "http"
+    },
+    {
+      "upstream": "catalog-api",
+      "downstream": "redis-cache",
+      "kind": "cache"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "latency_p99_ms",
+      "unit": "milliseconds",
+      "baseline": 140,
+      "peak": 1100,
+      "shape": "ramp"
+    },
+    {
+      "metric": "error_rate",
+      "unit": "percent",
+      "baseline": 0.1,
+      "peak": 0.3,
+      "shape": "ramp"
+    },
+    {
+      "metric": "network_in_bytes",
+      "unit": "bytes_per_second",
+      "baseline": 900000,
+      "peak": 210000,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 15,
+      "level": "warning",
+      "message": "slow upstream: inventory-service p99 2600ms"
+    },
+    {
+      "offset_minutes": 9,
+      "level": "warning",
+      "message": "TCP retransmits 340/min on eth0"
+    },
+    {
+      "offset_minutes": 3,
+      "level": "info",
+      "message": "health check 200 in 5ms"
+    }
+  ],
+  "deployments": [],
+  "expected_root_cause": "Packet loss on the path from api-gateway to catalog-api raises retransmits and p99.",
+  "expected_evidence": [
+    "metric:latency_p99 8x baseline with flat error rate",
+    "log:TCP retransmits elevated"
+  ],
+  "safe_remediation": "shift traffic to the secondary availability zone and open a network investigation",
+  "verification_criteria": [
+    "latency_p99_ms below 250ms",
+    "TCP retransmits below 20/min"
+  ]
+}

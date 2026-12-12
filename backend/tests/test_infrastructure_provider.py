@@ -33,13 +33,13 @@ def test_mock_provider_labels_data_synthetic():
 
 
 def test_scenario_shapes_the_metric():
-    baseline = MockInfrastructureProvider(scenario="steady").query_metrics(
-        "svc", MetricName.CPU_UTILIZATION, window_minutes=5
-    )
-    hot = MockInfrastructureProvider(scenario="high_cpu").query_metrics(
-        "svc", MetricName.CPU_UTILIZATION, window_minutes=5
-    )
-    assert hot.average > baseline.average + 30
+    """A ref with a scenario ramps to that scenario's peak; an unknown ref stays flat."""
+    provider = MockInfrastructureProvider()
+    steady = provider.query_metrics("unknown-service", "cpu_utilization", window_minutes=10)
+    hot = provider.query_metrics("i-checkout-01", "cpu_utilization", window_minutes=10)
+    assert hot.points[-1].value > 90
+    assert steady.points[-1].value < 40
+    assert hot.provenance.source_ref.endswith("/high_cpu")
 
 
 def test_logs_are_bounded_and_labelled():
@@ -65,6 +65,8 @@ def test_aws_provider_fails_loudly_instead_of_returning_empty_data():
     assert "Phase 3" in excinfo.value.message
     with pytest.raises(ProviderNotConfiguredError):
         provider.query_metrics("i-0123456789", MetricName.CPU_UTILIZATION)
+    with pytest.raises(ProviderNotConfiguredError):
+        provider.get_topology("i-0123456789")
     assert provider.health_check() is False
 
 

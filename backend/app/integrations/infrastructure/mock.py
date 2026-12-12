@@ -1,10 +1,17 @@
 """Deterministic mock infrastructure.
 
-No randomness at call time: every value is a pure function of the resource ref,
-the metric and the timestamp bucket, so the same scenario produces the same
-numbers on every run. That is what makes incident investigation testable.
+Two modes, both deterministic:
 
-Every read is marked synthetic. Nothing here pretends to be AWS.
+1. **Scenario mode.** If the provider knows a scenario for a resource ref (loaded
+   from `data/synthetic_incidents/`), every read is generated from that scenario's
+   definition: metrics follow its baseline -> peak shape, logs are its log lines,
+   deployments are its deployment history, topology is its dependency edges.
+2. **Procedural mode.** Any other ref gets plausible steady-state telemetry derived
+   from a hash of (seed, ref, metric, minute bucket).
+
+No randomness at call time. The same request produces the same numbers on every
+run, which is what makes investigation and evaluation reproducible. Every read is
+marked synthetic; nothing here pretends to be AWS.
 """
 
 from __future__ import annotations
@@ -23,27 +30,34 @@ from app.integrations.infrastructure.base import (
     MetricPoint,
     MetricSeries,
     ResourceState,
+    Topology,
+    TopologyEdge,
 )
+from app.integrations.infrastructure.scenarios import Scenario, ScenarioCatalog, get_catalog
 
-_METRIC_UNITS = {
-    MetricName.CPU_UTILIZATION: "percent",
-    MetricName.MEMORY_UTILIZATION: "percent",
-    MetricName.DISK_UTILIZATION: "percent",
-    MetricName.NETWORK_IN_BYTES: "bytes_per_second",
-    MetricName.LATENCY_P99_MS: "milliseconds",
-    MetricName.ERROR_RATE: "percent",
-    MetricName.REQUEST_RATE: "requests_per_second",
+_UNITS = {
+    "cpu_utilization": "percent",
+    "memory_utilization": "percent",
+    "disk_utilization": "percent",
+    "network_in_bytes": "bytes_per_second",
+    "latency_p99_ms": "milliseconds",
+    "error_rate": "percent",
+    "request_rate": "requests_per_second",
 }
 
-_METRIC_BASELINE = {
-    MetricName.CPU_UTILIZATION: 28.0,
-    MetricName.MEMORY_UTILIZATION: 46.0,
-    MetricName.DISK_UTILIZATION: 55.0,
-    MetricName.NETWORK_IN_BYTES: 1_200_000.0,
-    MetricName.LATENCY_P99_MS: 180.0,
-    MetricName.ERROR_RATE: 0.4,
-    MetricName.REQUEST_RATE: 140.0,
+_BASELINE = {
+    "cpu_utilization": 28.0,
+    "memory_utilization": 46.0,
+    "disk_utilization": 55.0,
+    "network_in_bytes": 1_200_000.0,
+    "latency_p99_ms": 180.0,
+    "error_rate": 0.4,
+    "request_rate": 140.0,
 }
+
+
+def metric_name(metric: str | MetricName) -> str:
+    return metric.value if isinstance(metric, MetricName) else str(metric)
 
 
 def _unit_interval(*parts: object) -> float:
@@ -52,128 +66,138 @@ def _unit_interval(*parts: object) -> float:
     return int.from_bytes(digest[:8], "big") / 2**64
 
 
+def _shape_value(shape: str, baseline: float, peak: float, progress: float) -> float:
+    """progress runs 0.0 (window start) -> 1.0 (window end)."""
+    if shape == "steady":
+        return baseline
+    if shape == "spike":
+        # peak at the middle of the window, baseline at both ends
+        return baseline + (peak - baseline) * (1 - abs(progress - 0.5) * 2)
+    if shape == "decay":
+        return peak - (peak - baseline) * progress
+    return baseline + (peak - baseline) * progress  # ramp
+
+
 class MockInfrastructureProvider(InfrastructureProvider):
     name = "mock"
     synthetic = True
 
-    def __init__(self, *, scenario: str = "steady", seed: str = "sentinelops") -> None:
+    def __init__(
+        self,
+        *,
+        scenario: str = "steady",
+        seed: str = "sentinelops",
+        catalog: ScenarioCatalog | None = None,
+    ) -> None:
         self.scenario = scenario
         self.seed = seed
+        self.catalog = catalog if catalog is not None else get_catalog()
 
     # -- helpers ------------------------------------------------------
-    def _provenance(self, ref: str) -> DataProvenance:
+    def _provenance(self, ref: str, scenario: Scenario | None = None) -> DataProvenance:
+        source = f"mock://scenario/{scenario.id}" if scenario else f"mock://{ref}"
         return DataProvenance(
             provider=self.name,
             synthetic=True,
             collected_at=datetime.now(timezone.utc),
-            source_ref=f"mock://{ref}",
+            source_ref=source,
         )
 
-    def _shape(self, metric: MetricName, value: float, bucket: datetime, ref: str) -> float:
-        """Apply the scenario on top of the metric baseline."""
-        if self.scenario == "high_cpu" and metric == MetricName.CPU_UTILIZATION:
-            return min(99.5, value + 55.0)
-        if self.scenario == "memory_exhaustion" and metric == MetricName.MEMORY_UTILIZATION:
-            return min(99.0, value + 45.0)
-        if self.scenario == "disk_exhaustion" and metric == MetricName.DISK_UTILIZATION:
-            return min(99.9, value + 40.0)
-        if self.scenario == "error_spike" and metric == MetricName.ERROR_RATE:
-            return min(100.0, value + 24.0)
-        if self.scenario == "latency" and metric == MetricName.LATENCY_P99_MS:
-            return value * 4.2
-        return value
+    def list_scenarios(self) -> list[str]:
+        return self.catalog.ids()
 
     # -- reads --------------------------------------------------------
     def describe_service(self, provider_ref: str) -> ResourceState:
+        scenario = self.catalog.for_ref(provider_ref)
+        tags = {"synthetic": "true"}
+        if scenario:
+            tags["scenario"] = scenario.id
         return ResourceState(
             resource_id=provider_ref,
             resource_type="mock-service",
             state="running",
             instance_type="mock.medium",
             region="mock-region-1",
-            tags={"synthetic": "true", "scenario": self.scenario},
+            tags=tags,
         )
 
     def query_metrics(
-        self, provider_ref: str, metric: MetricName, *, window_minutes: int = 60,
-        step_minutes: int = 1,
+        self, provider_ref: str, metric: str, *, window_minutes: int = 60, step_minutes: int = 1
     ) -> MetricSeries:
         if window_minutes <= 0 or step_minutes <= 0:
             raise ValueError("window_minutes and step_minutes must be positive")
+        name = metric_name(metric)
         now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
-        points: list[MetricPoint] = []
-        baseline = _METRIC_BASELINE[metric]
         steps = max(1, window_minutes // step_minutes)
-        for index in range(steps, 0, -1):
-            bucket = now - timedelta(minutes=index * step_minutes)
-            jitter = (_unit_interval(self.seed, provider_ref, metric.value, bucket.isoformat()) - 0.5) * (
-                baseline * 0.18
+        scenario = self.catalog.for_ref(provider_ref)
+
+        definition = None
+        if scenario:
+            definition = next((m for m in scenario.metrics if m.metric == name), None)
+
+        if definition is not None:
+            unit = definition.unit
+            baseline, peak, shape = definition.baseline, definition.peak, definition.shape
+        else:
+            unit = _UNITS.get(name, "count")
+            baseline = _BASELINE.get(name, 10.0)
+            peak = baseline
+            shape = self.scenario
+
+        points: list[MetricPoint] = []
+        for index in range(steps):
+            bucket = now - timedelta(minutes=(steps - index) * step_minutes)
+            progress = index / max(1, steps - 1)
+            value = _shape_value(shape, baseline, peak, progress)
+            jitter = (_unit_interval(self.seed, provider_ref, name, bucket.isoformat()) - 0.5) * max(
+                0.5, abs(value) * 0.04
             )
-            value = self._shape(metric, max(0.0, baseline + jitter), bucket, provider_ref)
-            points.append(MetricPoint(timestamp=bucket, value=round(value, 3)))
+            points.append(MetricPoint(timestamp=bucket, value=round(max(0.0, value + jitter), 3)))
+
         return MetricSeries(
-            metric=metric,
-            unit=_METRIC_UNITS[metric],
-            points=tuple(points),
-            provenance=self._provenance(provider_ref),
+            metric=name, unit=unit, points=tuple(points), provenance=self._provenance(provider_ref, scenario)
         )
 
     def query_logs(
-        self, provider_ref: str, *, window_minutes: int = 60, limit: int = 100,
-        level: LogLevel | None = None,
+        self, provider_ref: str, *, window_minutes: int = 60, limit: int = 100, level: LogLevel | None = None
     ) -> list[LogEntry]:
         if limit <= 0:
             raise ValueError("limit must be positive")
+        scenario = self.catalog.for_ref(provider_ref)
         now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
-        catalogue: list[tuple[LogLevel, str, str]] = [
+
+        if scenario:
+            entries = [
+                LogEntry(
+                    timestamp=now - timedelta(minutes=entry.offset_minutes),
+                    level=LogLevel(entry.level),
+                    message=entry.message,
+                    source=provider_ref,
+                    attributes={"synthetic": True, "scenario": scenario.id},
+                )
+                for entry in scenario.logs
+            ]
+        else:
+            entries = self._procedural_logs(provider_ref, window_minutes, limit)
+
+        if level is not None:
+            entries = [entry for entry in entries if entry.level == level]
+        return sorted(entries, key=lambda e: e.timestamp)[:limit]
+
+    def _procedural_logs(self, provider_ref: str, window_minutes: int, limit: int) -> list[LogEntry]:
+        now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+        catalogue = [
             (LogLevel.INFO, "request handled", "GET /health 200 in 3ms"),
             (LogLevel.INFO, "cache hit", "cache hit for key product:1042"),
             (LogLevel.WARNING, "slow query", "SELECT on orders took 1840ms"),
-            (LogLevel.ERROR, "upstream timeout", "payment-gateway timeout after 5000ms"),
-            (LogLevel.ERROR, "unhandled exception", "HTTP 500 on POST /checkout"),
             (LogLevel.INFO, "request handled", "POST /checkout 200 in 212ms"),
         ]
-        if self.scenario == "error_spike":
-            catalogue = [
-                (LogLevel.ERROR, "unhandled exception", "HTTP 500 on POST /checkout"),
-                (LogLevel.ERROR, "db connection pool exhausted", "pool size 10, waiting 32"),
-                (LogLevel.ERROR, "upstream timeout", "payment-gateway timeout after 5000ms"),
-                (LogLevel.INFO, "request handled", "GET /health 200 in 2ms"),
-            ]
-        if self.scenario == "high_cpu":
-            catalogue = [
-                (LogLevel.WARNING, "event loop lag", "lag 812ms over 1s"),
-                (LogLevel.ERROR, "request deadline exceeded", "GET /search exceeded 3000ms"),
-                (LogLevel.INFO, "request handled", "GET /health 200 in 4ms"),
-            ]
-        if self.scenario == "memory_exhaustion":
-            catalogue = [
-                (LogLevel.WARNING, "heap pressure", "heap 92% of limit, gc pause 640ms"),
-                (LogLevel.ERROR, "out of memory", "process exited with OOMKilled"),
-                (LogLevel.INFO, "request handled", "GET /health 200 in 9ms"),
-            ]
-        if self.scenario == "disk_exhaustion":
-            catalogue = [
-                (LogLevel.ERROR, "no space left on device", "write failed: ENOSPC on /var/log"),
-                (LogLevel.WARNING, "log rotation failed", "rotated file 0 bytes, disk 96% full"),
-                (LogLevel.INFO, "request handled", "GET /health 200 in 3ms"),
-            ]
-        if self.scenario == "latency":
-            catalogue = [
-                (LogLevel.WARNING, "slow upstream", "inventory-service p99 2600ms"),
-                (LogLevel.ERROR, "request deadline exceeded", "GET /catalog exceeded 3000ms"),
-                (LogLevel.INFO, "request handled", "GET /health 200 in 5ms"),
-            ]
-
         entries: list[LogEntry] = []
-        total = min(limit, max(1, window_minutes))
-        for index in range(total):
+        for index in range(min(limit, max(1, window_minutes))):
             bucket = now - timedelta(minutes=index)
             log_level, message, detail = catalogue[
                 int(_unit_interval(self.seed, provider_ref, bucket.isoformat()) * len(catalogue))
             ]
-            if level is not None and log_level != level:
-                continue
             entries.append(
                 LogEntry(
                     timestamp=bucket,
@@ -186,23 +210,43 @@ class MockInfrastructureProvider(InfrastructureProvider):
         return entries
 
     def list_deployments(self, provider_ref: str, *, limit: int = 10) -> list[Deployment]:
+        scenario = self.catalog.for_ref(provider_ref)
         now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
-        deployments: list[Deployment] = []
-        for index in range(1, min(limit, 5) + 1):
-            deployed_at = now - timedelta(hours=index * 6)
-            deployments.append(
+        if scenario:
+            return [
                 Deployment(
                     deployment_id=f"dep-{provider_ref}-{index}",
-                    version=f"1.{10 - index}.0",
-                    deployed_at=deployed_at,
-                    deployed_by="ci-pipeline (synthetic)",
+                    version=item.version,
+                    deployed_at=now - timedelta(hours=item.hours_before),
+                    deployed_by=item.deployed_by,
                     status="succeeded",
-                    change_summary=(
-                        "bump connection pool size 5 -> 10" if index == 1 else "routine dependency updates"
-                    ),
+                    change_summary=item.change_summary,
                 )
+                for index, item in enumerate(scenario.deployments[:limit], start=1)
+            ]
+        return [
+            Deployment(
+                deployment_id=f"dep-{provider_ref}-{index}",
+                version=f"1.{10 - index}.0",
+                deployed_at=now - timedelta(hours=index * 6),
+                deployed_by="ci-pipeline (synthetic)",
+                status="succeeded",
+                change_summary="routine dependency updates",
             )
-        return deployments
+            for index in range(1, min(limit, 3) + 1)
+        ]
+
+    def get_topology(self, provider_ref: str) -> Topology:
+        scenario = self.catalog.for_ref(provider_ref)
+        edges = (
+            tuple(TopologyEdge(e.upstream, e.downstream, e.kind) for e in scenario.topology)
+            if scenario
+            else ()
+        )
+        # Edges are expressed in service names, which is what a dependency graph
+        # is about; the root is reported as the scenario's service name too.
+        root = scenario.service.name if scenario else provider_ref
+        return Topology(root=root, edges=edges, provenance=self._provenance(provider_ref, scenario))
 
     # -- writes -------------------------------------------------------
     def restart_service(self, provider_ref: str, *, idempotency_key: str) -> ActionResult:
@@ -211,10 +255,12 @@ class MockInfrastructureProvider(InfrastructureProvider):
             resource_id=provider_ref,
             accepted=True,
             detail=f"synthetic restart recorded for {provider_ref} (idempotency_key={idempotency_key})",
-            provenance=self._provenance(provider_ref),
+            provenance=self._provenance(provider_ref, self.catalog.for_ref(provider_ref)),
         )
 
-    def scale_service(self, provider_ref: str, *, desired_capacity: int, idempotency_key: str) -> ActionResult:
+    def scale_service(
+        self, provider_ref: str, *, desired_capacity: int, idempotency_key: str
+    ) -> ActionResult:
         if desired_capacity < 0:
             raise ValueError("desired_capacity must be >= 0")
         return ActionResult(
@@ -222,5 +268,5 @@ class MockInfrastructureProvider(InfrastructureProvider):
             resource_id=provider_ref,
             accepted=True,
             detail=f"synthetic scale to {desired_capacity} recorded for {provider_ref}",
-            provenance=self._provenance(provider_ref),
+            provenance=self._provenance(provider_ref, self.catalog.for_ref(provider_ref)),
         )

@@ -1,0 +1,65 @@
+{
+  "id": "disk_exhaustion",
+  "title": "Disk exhaustion on log-shipper nodes",
+  "summary": "/var/log at 96% on two of three log-shipper nodes.",
+  "severity_hint": "sev3",
+  "service": {
+    "name": "log-shipper",
+    "provider_ref": "i-logs-01",
+    "environment": "production",
+    "tier": "medium",
+    "owner_team": "log-team"
+  },
+  "topology": [
+    {
+      "upstream": "checkout-api",
+      "downstream": "log-shipper",
+      "kind": "queue"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "disk_utilization",
+      "unit": "percent",
+      "baseline": 55,
+      "peak": 96,
+      "shape": "ramp"
+    },
+    {
+      "metric": "network_in_bytes",
+      "unit": "bytes_per_second",
+      "baseline": 1200000,
+      "peak": 900000,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 20,
+      "level": "warning",
+      "message": "log rotation failed: rotated file 0 bytes"
+    },
+    {
+      "offset_minutes": 12,
+      "level": "error",
+      "message": "no space left on device: write failed ENOSPC on /var/log"
+    },
+    {
+      "offset_minutes": 5,
+      "level": "error",
+      "message": "ship batch dropped: 4120 lines unacknowledged"
+    }
+  ],
+  "deployments": [],
+  "expected_root_cause": "Log rotation is failing, so rotated files are never deleted and the volume fills.",
+  "expected_evidence": [
+    "metric:disk_utilization above 95%",
+    "log:no space left on device",
+    "log:log rotation failed"
+  ],
+  "safe_remediation": "rotate logs manually and delete files older than 7 days on the two affected nodes",
+  "verification_criteria": [
+    "disk_utilization below 70% on all nodes",
+    "no ENOSPC in the last 10 minutes"
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "deployment_regression",
+  "title": "Latency regression after pricing-api deploy",
+  "summary": "p99 210ms to 950ms within 8 minutes of version 5.0.0.",
+  "severity_hint": "sev3",
+  "service": {
+    "name": "pricing-api",
+    "provider_ref": "i-pricing-01",
+    "environment": "production",
+    "tier": "high",
+    "owner_team": "pricing-team"
+  },
+  "topology": [
+    {
+      "upstream": "checkout-api",
+      "downstream": "pricing-api",
+      "kind": "http"
+    },
+    {
+      "upstream": "pricing-api",
+      "downstream": "pricing-db",
+      "kind": "database"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "latency_p99_ms",
+      "unit": "milliseconds",
+      "baseline": 210,
+      "peak": 950,
+      "shape": "ramp"
+    },
+    {
+      "metric": "cpu_utilization",
+      "unit": "percent",
+      "baseline": 24,
+      "peak": 41,
+      "shape": "ramp"
+    },
+    {
+      "metric": "error_rate",
+      "unit": "percent",
+      "baseline": 0.1,
+      "peak": 0.6,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 8,
+      "level": "warning",
+      "message": "slow request: POST /price 2400ms"
+    },
+    {
+      "offset_minutes": 6,
+      "level": "warning",
+      "message": "N+1 query detected: 41 queries per price request"
+    },
+    {
+      "offset_minutes": 2,
+      "level": "info",
+      "message": "cache hit ratio dropped 94% -> 12%"
+    }
+  ],
+  "deployments": [
+    {
+      "hours_before": 0,
+      "version": "5.0.0",
+      "change_summary": "rewrite price calculation, new cache key format"
+    }
+  ],
+  "expected_root_cause": "Version 5.0.0 changed the cache key format, so every request misses cache and runs an N+1 query.",
+  "expected_evidence": [
+    "deployment:5.0.0 deployed at onset",
+    "log:N+1 query detected",
+    "metric:latency_p99 4.5x baseline"
+  ],
+  "safe_remediation": "roll back pricing-api to 4.9.1",
+  "verification_criteria": [
+    "latency_p99_ms below 300ms",
+    "cache hit ratio back above 80%"
+  ]
+}

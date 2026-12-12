@@ -71,6 +71,10 @@ class IncidentEventType(str, enum.Enum):
     SEVERITY_CHANGED = "incident.severity_changed"
     NOTE_ADDED = "incident.note_added"
     ASSIGNED = "incident.assigned"
+    ALERT_RECEIVED = "incident.alert_received"
+    ALERT_DUPLICATE = "incident.alert_duplicate"
+    ALERT_CORRELATED = "incident.alert_correlated"
+    SEVERITY_ESCALATED = "incident.severity_escalated"
 
 
 class ServiceTier(str, enum.Enum):
@@ -85,3 +89,16 @@ class ServiceHealth(str, enum.Enum):
     HEALTHY = "healthy"
     DEGRADED = "degraded"
     DOWN = "down"
+
+
+class AlertSource(str, enum.Enum):
+    CLOUDWATCH = "cloudwatch"
+    PROMETHEUS = "prometheus"
+    GENERIC = "generic"
+
+
+class AlertDisposition(str, enum.Enum):
+    CREATED_INCIDENT = "created_incident"
+    DUPLICATE = "duplicate"
+    CORRELATED = "correlated"
+    REJECTED = "rejected"

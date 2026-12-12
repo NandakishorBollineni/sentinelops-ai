@@ -1,0 +1,89 @@
+{
+  "id": "high_cpu",
+  "title": "CPU saturation on checkout-api",
+  "summary": "checkout-api CPU pinned at 97% for 12 minutes; p99 latency 4x baseline.",
+  "severity_hint": "sev2",
+  "service": {
+    "name": "checkout-api",
+    "provider_ref": "i-checkout-01",
+    "environment": "production",
+    "tier": "critical",
+    "owner_team": "checkout-team"
+  },
+  "topology": [
+    {
+      "upstream": "api-gateway",
+      "downstream": "checkout-api",
+      "kind": "http"
+    },
+    {
+      "upstream": "checkout-api",
+      "downstream": "payments-db",
+      "kind": "database"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "cpu_utilization",
+      "unit": "percent",
+      "baseline": 28,
+      "peak": 97,
+      "shape": "ramp"
+    },
+    {
+      "metric": "latency_p99_ms",
+      "unit": "milliseconds",
+      "baseline": 180,
+      "peak": 820,
+      "shape": "ramp"
+    },
+    {
+      "metric": "request_rate",
+      "unit": "requests_per_second",
+      "baseline": 140,
+      "peak": 255,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 11,
+      "level": "warning",
+      "message": "event loop lag 812ms over 1s window"
+    },
+    {
+      "offset_minutes": 9,
+      "level": "error",
+      "message": "request deadline exceeded: GET /cart 3000ms"
+    },
+    {
+      "offset_minutes": 6,
+      "level": "warning",
+      "message": "worker queue depth 42, draining slower than arrivals"
+    },
+    {
+      "offset_minutes": 3,
+      "level": "info",
+      "message": "health check 200 in 4ms"
+    }
+  ],
+  "deployments": [
+    {
+      "hours_before": 6,
+      "version": "1.9.2",
+      "change_summary": "increase cart cache ttl 60s -> 300s"
+    }
+  ],
+  "expected_root_cause": "CPU saturation on checkout-api caused by a cart cache change that shifted load to recompute paths.",
+  "expected_evidence": [
+    "metric:cpu_utilization sustained above 90%",
+    "log:event loop lag above 800ms",
+    "log:request deadline exceeded on /cart"
+  ],
+  "safe_remediation": "scale checkout-api from 2 to 4 instances, then confirm CPU and p99 recover",
+  "verification_criteria": [
+    "cpu_utilization below 70% for 5 consecutive minutes",
+    "latency_p99_ms below 400ms",
+    "error_rate below 1%"
+  ]
+}

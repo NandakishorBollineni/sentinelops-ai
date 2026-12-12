@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     password_min_length: int = 10
     bcrypt_rounds: int = 12
 
+    # --- alert ingestion --------------------------------------------
+    # Master secret for webhook signatures. Empty means "derive one from
+    # jwt_secret", which is fine locally and must be set explicitly in production.
+    webhook_secret: str = ""
+    webhook_timestamp_tolerance_seconds: int = 300
+    dedup_window_minutes: int = 15
+    correlation_window_minutes: int = 30
+
     # --- tenancy / rbac ---------------------------------------------
     default_organization_role: str = "owner"
 

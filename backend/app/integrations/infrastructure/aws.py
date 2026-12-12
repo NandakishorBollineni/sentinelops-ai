@@ -23,6 +23,7 @@ from app.integrations.infrastructure.base import (
     MetricName,
     MetricSeries,
     ResourceState,
+    Topology,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ class AwsInfrastructureProvider(InfrastructureProvider):
         raise self._unavailable("describe_service")
 
     def query_metrics(
-        self, provider_ref: str, metric: MetricName, *, window_minutes: int = 60,
+        self, provider_ref: str, metric: str, *, window_minutes: int = 60,
         step_minutes: int = 1,
     ) -> MetricSeries:
         # Requires: cloudwatch:GetMetricData
@@ -66,6 +67,10 @@ class AwsInfrastructureProvider(InfrastructureProvider):
     def list_deployments(self, provider_ref: str, *, limit: int = 10) -> list[Deployment]:
         # Requires: codedeploy:ListDeployments or a CI API token (not an AWS API).
         raise self._unavailable("list_deployments")
+
+    def get_topology(self, provider_ref: str) -> Topology:
+        # Requires: tag:GetResources plus the org's own service catalogue.
+        raise self._unavailable("get_topology")
 
     def restart_service(self, provider_ref: str, *, idempotency_key: str) -> ActionResult:
         # Requires: ec2:RebootInstances (write). Gated by the approval engine.

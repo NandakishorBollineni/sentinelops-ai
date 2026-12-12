@@ -60,3 +60,31 @@ say "8. audit trail"
 curl -sf "$API/audit-logs?page_size=3" "${AUTH[@]}" | jq -c '{total, latest: [.items[].action]}'
 
 say "smoke test passed"
+
+say "9. alert ingestion through a signed webhook"
+CONFIG=$(curl -sf "$API/organizations/current/webhook-config" "${AUTH[@]}")
+SLUG=$(echo "$CONFIG" | jq -r .organization_slug)
+SECRET=$(echo "$CONFIG" | jq -r .secret)
+BODY='{"AlarmName":"Smoke: high CPU","NewStateValue":"ALARM","NewStateReason":"smoke test","Trigger":{"MetricName":"CPUUtilization","Dimensions":[{"Value":"i-smoke-01"}]}}'
+TS=$(date +%s)
+SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')
+curl -sf -X POST "$API/webhooks/cloudwatch" \
+  -H "X-SentinelOps-Organization: $SLUG" -H "X-SentinelOps-Timestamp: $TS" \
+  -H "X-SentinelOps-Signature: sha256=$SIG" -H 'Content-Type: application/json' \
+  -d "$BODY" | jq -c '{disposition, incident_reference, severity, severity_reason}'
+
+say "10. the same alarm twice is a duplicate, not a second incident"
+TS=$(date +%s)
+SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')
+curl -sf -X POST "$API/webhooks/cloudwatch" \
+  -H "X-SentinelOps-Organization: $SLUG" -H "X-SentinelOps-Timestamp: $TS" \
+  -H "X-SentinelOps-Signature: sha256=$SIG" -H 'Content-Type: application/json' \
+  -d "$BODY" | jq -c '{disposition, incident_reference}'
+
+say "11. a forged signature is refused"
+curl -s -o /dev/null -w '  HTTP %{http_code} (expected 401)\n' -X POST "$API/webhooks/cloudwatch" \
+  -H "X-SentinelOps-Organization: $SLUG" -H "X-SentinelOps-Timestamp: $(date +%s)" \
+  -H "X-SentinelOps-Signature: sha256=deadbeef" -H 'Content-Type: application/json' -d "$BODY"
+
+say "12. synthetic scenarios"
+curl -sf "$API/scenarios" "${AUTH[@]}" | jq -r '.[].id' | tr '\n' ' '; echo

@@ -1,0 +1,84 @@
+{
+  "id": "memory_exhaustion",
+  "title": "Memory exhaustion on search-api",
+  "summary": "search-api heap at 96% of limit, pods OOM-killed twice.",
+  "severity_hint": "sev2",
+  "service": {
+    "name": "search-api",
+    "provider_ref": "i-search-01",
+    "environment": "production",
+    "tier": "high",
+    "owner_team": "search-team"
+  },
+  "topology": [
+    {
+      "upstream": "api-gateway",
+      "downstream": "search-api",
+      "kind": "http"
+    },
+    {
+      "upstream": "search-api",
+      "downstream": "redis-cache",
+      "kind": "cache"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "memory_utilization",
+      "unit": "percent",
+      "baseline": 46,
+      "peak": 96,
+      "shape": "ramp"
+    },
+    {
+      "metric": "latency_p99_ms",
+      "unit": "milliseconds",
+      "baseline": 120,
+      "peak": 640,
+      "shape": "ramp"
+    },
+    {
+      "metric": "error_rate",
+      "unit": "percent",
+      "baseline": 0.4,
+      "peak": 9.5,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 14,
+      "level": "warning",
+      "message": "heap 92% of limit, gc pause 640ms"
+    },
+    {
+      "offset_minutes": 10,
+      "level": "error",
+      "message": "out of memory: process exited with OOMKilled"
+    },
+    {
+      "offset_minutes": 4,
+      "level": "warning",
+      "message": "pod restarted, warmup incomplete, 3 of 5 shards unloaded"
+    }
+  ],
+  "deployments": [
+    {
+      "hours_before": 30,
+      "version": "2.4.0",
+      "change_summary": "add facet aggregation cache"
+    }
+  ],
+  "expected_root_cause": "Unbounded facet aggregation cache grows until the heap limit, causing OOM kills.",
+  "expected_evidence": [
+    "metric:memory_utilization above 90%",
+    "log:OOMKilled",
+    "log:gc pause above 600ms"
+  ],
+  "safe_remediation": "restart search-api pods one at a time and disable the facet cache flag",
+  "verification_criteria": [
+    "memory_utilization below 75% for 10 minutes",
+    "no OOMKilled events",
+    "error_rate below 1%"
+  ]
+}

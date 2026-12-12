@@ -1,0 +1,89 @@
+{
+  "id": "database_connection_failures",
+  "title": "Database connection pool exhausted on orders-api",
+  "summary": "orders-api waiting on Postgres connections; 32 requests queued.",
+  "severity_hint": "sev1",
+  "service": {
+    "name": "orders-api",
+    "provider_ref": "i-orders-01",
+    "environment": "production",
+    "tier": "critical",
+    "owner_team": "orders-team"
+  },
+  "topology": [
+    {
+      "upstream": "orders-api",
+      "downstream": "orders-db",
+      "kind": "database"
+    },
+    {
+      "upstream": "checkout-api",
+      "downstream": "orders-api",
+      "kind": "http"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "db_pool_in_use",
+      "unit": "connections",
+      "baseline": 8,
+      "peak": 10,
+      "shape": "steady"
+    },
+    {
+      "metric": "db_pool_waiters",
+      "unit": "count",
+      "baseline": 0,
+      "peak": 32,
+      "shape": "ramp"
+    },
+    {
+      "metric": "error_rate",
+      "unit": "percent",
+      "baseline": 0.2,
+      "peak": 18.0,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 12,
+      "level": "error",
+      "message": "db connection pool exhausted: pool size 10, waiting 32"
+    },
+    {
+      "offset_minutes": 11,
+      "level": "error",
+      "message": "acquire timeout after 5000ms"
+    },
+    {
+      "offset_minutes": 7,
+      "level": "warning",
+      "message": "slow query: SELECT orders took 1840ms"
+    },
+    {
+      "offset_minutes": 2,
+      "level": "error",
+      "message": "HTTP 503 on POST /orders"
+    }
+  ],
+  "deployments": [
+    {
+      "hours_before": 2,
+      "version": "3.1.0",
+      "change_summary": "add order history join"
+    }
+  ],
+  "expected_root_cause": "A new order-history join holds connections longer, exhausting the pool.",
+  "expected_evidence": [
+    "metric:db_pool_waiters above 20",
+    "log:connection pool exhausted",
+    "log:slow query on orders"
+  ],
+  "safe_remediation": "raise pool size to 20 and roll back the order history join",
+  "verification_criteria": [
+    "db_pool_waiters back to 0",
+    "error_rate below 1%",
+    "p99 below 300ms"
+  ]
+}

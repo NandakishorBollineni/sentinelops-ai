@@ -1,0 +1,83 @@
+{
+  "id": "lambda_timeout",
+  "title": "Lambda timeouts in image-resizer",
+  "summary": "38% of image-resizer invocations timing out at the 3s limit.",
+  "severity_hint": "sev2",
+  "service": {
+    "name": "image-resizer",
+    "provider_ref": "fn-image-resizer",
+    "environment": "production",
+    "tier": "high",
+    "owner_team": "image-team"
+  },
+  "topology": [
+    {
+      "upstream": "upload-service",
+      "downstream": "image-resizer",
+      "kind": "lambda"
+    },
+    {
+      "upstream": "image-resizer",
+      "downstream": "s3-assets",
+      "kind": "http"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "lambda_timeout_rate",
+      "unit": "percent",
+      "baseline": 0.5,
+      "peak": 38.0,
+      "shape": "ramp"
+    },
+    {
+      "metric": "memory_utilization",
+      "unit": "percent",
+      "baseline": 70,
+      "peak": 99,
+      "shape": "spike"
+    },
+    {
+      "metric": "latency_p99_ms",
+      "unit": "milliseconds",
+      "baseline": 900,
+      "peak": 3000,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 10,
+      "level": "error",
+      "message": "Task timed out after 3.00 seconds"
+    },
+    {
+      "offset_minutes": 8,
+      "level": "warning",
+      "message": "cold start 2100ms, init phase exceeded budget"
+    },
+    {
+      "offset_minutes": 4,
+      "level": "error",
+      "message": "413 from s3-assets on oversized payload"
+    }
+  ],
+  "deployments": [
+    {
+      "hours_before": 4,
+      "version": "2.1.0",
+      "change_summary": "increase max image dimension 2048 -> 4096"
+    }
+  ],
+  "expected_root_cause": "Raising the max image dimension quadrupled resize work, pushing invocations past the 3s timeout.",
+  "expected_evidence": [
+    "deployment:max dimension change 4h before onset",
+    "metric:lambda_timeout_rate 38%",
+    "log:Task timed out after 3.00 seconds"
+  ],
+  "safe_remediation": "raise the function timeout to 10s and memory to 1024MB, then re-check",
+  "verification_criteria": [
+    "lambda_timeout_rate below 1%",
+    "latency_p99 below 2000ms"
+  ]
+}

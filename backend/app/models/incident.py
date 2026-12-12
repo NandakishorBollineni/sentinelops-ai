@@ -50,6 +50,11 @@ class Incident(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, Base):
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL")
     )
+    # Deduplication and correlation keys. `fingerprint` identifies "the same
+    # alert firing again"; correlation uses service + recency instead.
+    fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
+    alert_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    last_alert_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     labels: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
 
     events: Mapped[list["IncidentEvent"]] = relationship(

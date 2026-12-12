@@ -1,0 +1,77 @@
+{
+  "id": "dependency_outage",
+  "title": "Upstream payments-gateway outage",
+  "summary": "payments-gateway returning 503; checkout-api errors follow within 2 minutes.",
+  "severity_hint": "sev1",
+  "service": {
+    "name": "payments-gateway",
+    "provider_ref": "i-payments-01",
+    "environment": "production",
+    "tier": "critical",
+    "owner_team": "payments-team"
+  },
+  "topology": [
+    {
+      "upstream": "checkout-api",
+      "downstream": "payments-gateway",
+      "kind": "http"
+    },
+    {
+      "upstream": "payments-gateway",
+      "downstream": "payments-db",
+      "kind": "database"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "error_rate",
+      "unit": "percent",
+      "baseline": 0.2,
+      "peak": 64.0,
+      "shape": "ramp"
+    },
+    {
+      "metric": "request_rate",
+      "unit": "requests_per_second",
+      "baseline": 90,
+      "peak": 4,
+      "shape": "ramp"
+    },
+    {
+      "metric": "latency_p99_ms",
+      "unit": "milliseconds",
+      "baseline": 240,
+      "peak": 5000,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 12,
+      "level": "error",
+      "message": "HTTP 503 from payments-gateway /authorize"
+    },
+    {
+      "offset_minutes": 11,
+      "level": "error",
+      "message": "circuit breaker open: payments-gateway"
+    },
+    {
+      "offset_minutes": 9,
+      "level": "critical",
+      "message": "all upstream nodes unhealthy, 0 of 4 passing health check"
+    }
+  ],
+  "deployments": [],
+  "expected_root_cause": "payments-gateway itself is down (0 of 4 nodes healthy); checkout errors are a downstream symptom.",
+  "expected_evidence": [
+    "metric:error_rate 64% on payments-gateway",
+    "log:0 of 4 nodes passing health check",
+    "topology:checkout-api depends on payments-gateway"
+  ],
+  "safe_remediation": "fail over to the secondary payments-gateway region and notify the vendor",
+  "verification_criteria": [
+    "payments-gateway error_rate below 1%",
+    "checkout-api error_rate below 1%"
+  ]
+}

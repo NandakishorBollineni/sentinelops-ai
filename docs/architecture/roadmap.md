@@ -17,15 +17,24 @@ centralized error handling; health and readiness; pagination; mock provider plus
 stub; React/TS/Vite/Tailwind frontend with login, organization selection and a live
 incidents list; 67 passing tests.
 
-## Phase 3 - Incident engine
-- Webhook receivers for CloudWatch SNS and Prometheus Alertmanager with signature/secret
-  verification and payload validation.
-- Deduplication (fingerprint) and correlation (same service + overlapping window).
-- Severity mapping from provider fields; manual creation already exists.
-- Real AWS provider reads: CloudWatch metrics and logs, EC2/Lambda describe, read-only IAM.
-- Exit criteria: a signed synthetic CloudWatch alarm creates exactly one incident, a
-  duplicate within the window attaches to it, and a Prometheus alert does the same. AWS
-  provider reads return real data in a test account, or the provider refuses loudly.
+## Phase 3a - Alert ingestion (done)
+- Webhook receivers for CloudWatch (bare and SNS-wrapped), Prometheus Alertmanager and a
+  generic REST shape, with HMAC signatures, timestamp replay protection and payload
+  validation.
+- Deduplication on `(source, provider_alert_id)` and on fingerprint within a window;
+  correlation on service within a window; severity escalation on correlation.
+- Deterministic severity tables with the deciding rule recorded per incident.
+- Ten synthetic scenarios as validated data, served by the mock provider and exposed at
+  `/scenarios`.
+- Exit criteria met: a signed CloudWatch alarm creates exactly one incident, a repeated
+  delivery is a duplicate, a different alert on the same service correlates and escalates,
+  a recovery notification opens nothing, and another organization's secret is rejected.
+  100 tests pass.
+
+## Phase 3b - Real AWS reads (next, needs an AWS account)
+- CloudWatch metrics and logs, EC2/Lambda describe, read-only IAM role, least privilege.
+- Exit criteria: reads return real data in a test account, and the provider refuses loudly
+  when credentials or permissions are missing.
 
 ## Phase 4 - Agent orchestration
 - LangGraph state graph, the nine nodes, structured evidence, budgets, retries,

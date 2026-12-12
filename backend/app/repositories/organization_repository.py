@@ -43,6 +43,10 @@ class OrganizationRepository:
     def get(self, organization_id: uuid.UUID) -> Organization | None:
         return self.session.get(Organization, organization_id)
 
+    def get_by_slug(self, slug: str) -> Organization | None:
+        stmt = select(Organization).where(Organization.slug == slug.strip().lower())
+        return self.session.execute(stmt).scalar_one_or_none()
+
     def members(self, organization_id: uuid.UUID) -> list[OrganizationMember]:
         stmt = (
             select(OrganizationMember)

@@ -19,6 +19,10 @@ class ServiceRepository(OrgScopedRepository[Service]):
         stmt = self._scoped_select().where(Service.name == name)
         return self.session.execute(stmt).scalar_one_or_none()
 
+    def get_by_provider_ref(self, provider_ref: str) -> Service | None:
+        stmt = self._scoped_select().where(Service.provider_ref == provider_ref)
+        return self.session.execute(stmt).scalars().first()
+
     def create(self, **fields) -> Service:  # type: ignore[no-untyped-def]
         service = Service(organization_id=self.organization_id, **fields)
         return self.add(service)

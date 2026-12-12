@@ -16,6 +16,10 @@ from app.models.enums import (
 from app.models.incident import Incident, IncidentEvent
 from app.repositories.base import OrgScopedRepository
 
+#: Statuses that mean "this incident is finished"; a matching alert afterwards
+#: opens a new incident instead of attaching to a closed one.
+OPEN_EXCLUDED = (IncidentStatus.RESOLVED, IncidentStatus.FAILED)
+
 
 class IncidentRepository(OrgScopedRepository[Incident]):
     model = Incident
@@ -43,6 +47,30 @@ class IncidentRepository(OrgScopedRepository[Incident]):
 
     def list_incidents(self, *, offset: int, limit: int, **filters) -> tuple[Sequence[Incident], int]:
         return self.list_page(self.build_list_query(**filters), offset=offset, limit=limit)
+
+    def find_open_by_fingerprint(self, fingerprint: str, *, since: datetime) -> Incident | None:
+        stmt = (
+            self._scoped_select()
+            .where(
+                Incident.fingerprint == fingerprint,
+                Incident.status.notin_(OPEN_EXCLUDED),
+                Incident.last_alert_at >= since,
+            )
+            .order_by(Incident.last_alert_at.desc())
+        )
+        return self.session.execute(stmt).scalars().first()
+
+    def find_open_for_service(self, service_id: uuid.UUID, *, since: datetime) -> Incident | None:
+        stmt = (
+            self._scoped_select()
+            .where(
+                Incident.service_id == service_id,
+                Incident.status.notin_(OPEN_EXCLUDED),
+                Incident.created_at >= since,
+            )
+            .order_by(Incident.created_at.desc())
+        )
+        return self.session.execute(stmt).scalars().first()
 
     def get_by_reference(self, reference: str) -> Incident | None:
         stmt = self._scoped_select().where(Incident.reference == reference)

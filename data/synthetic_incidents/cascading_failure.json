@@ -1,0 +1,94 @@
+{
+  "id": "cascading_failure",
+  "title": "Cascading failure from payments-db to checkout",
+  "summary": "payments-db saturation propagates through orders-api into checkout-api.",
+  "severity_hint": "sev1",
+  "service": {
+    "name": "payments-db",
+    "provider_ref": "db-payments-01",
+    "environment": "production",
+    "tier": "critical",
+    "owner_team": "payments-team"
+  },
+  "topology": [
+    {
+      "upstream": "payments-gateway",
+      "downstream": "payments-db",
+      "kind": "database"
+    },
+    {
+      "upstream": "orders-api",
+      "downstream": "payments-db",
+      "kind": "database"
+    },
+    {
+      "upstream": "checkout-api",
+      "downstream": "orders-api",
+      "kind": "http"
+    }
+  ],
+  "metrics": [
+    {
+      "metric": "db_cpu_utilization",
+      "unit": "percent",
+      "baseline": 35,
+      "peak": 99,
+      "shape": "ramp"
+    },
+    {
+      "metric": "db_pool_waiters",
+      "unit": "count",
+      "baseline": 0,
+      "peak": 64,
+      "shape": "ramp"
+    },
+    {
+      "metric": "error_rate",
+      "unit": "percent",
+      "baseline": 0.1,
+      "peak": 41.0,
+      "shape": "ramp"
+    }
+  ],
+  "logs": [
+    {
+      "offset_minutes": 16,
+      "level": "error",
+      "message": "deadlock detected on table payments, transaction rolled back"
+    },
+    {
+      "offset_minutes": 12,
+      "level": "error",
+      "message": "connection refused: too many clients already"
+    },
+    {
+      "offset_minutes": 8,
+      "level": "error",
+      "message": "orders-api 503: upstream payments-db unavailable"
+    },
+    {
+      "offset_minutes": 3,
+      "level": "error",
+      "message": "checkout-api 500: orders-api returned 503"
+    }
+  ],
+  "deployments": [
+    {
+      "hours_before": 3,
+      "version": "6.0.0",
+      "change_summary": "add payments reconciliation batch"
+    }
+  ],
+  "expected_root_cause": "The reconciliation batch saturates payments-db, which cascades to orders-api and checkout-api.",
+  "expected_evidence": [
+    "metric:db_cpu_utilization 99%",
+    "log:too many clients already",
+    "log:checkout-api 500 caused by orders-api 503"
+  ],
+  "safe_remediation": "pause the reconciliation batch, then restart payments-db read replicas",
+  "verification_criteria": [
+    "db_cpu_utilization below 70%",
+    "checkout-api error_rate below 1%",
+    "no deadlocks for 10 minutes"
+  ]
+}

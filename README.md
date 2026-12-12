@@ -5,7 +5,7 @@ platform takes the alert, gathers telemetry, ranks root-cause hypotheses with ev
 proposes a remediation plan, waits for a human to approve anything risky, executes the
 approved action, and only marks the incident resolved after verification passes.
 
-This repository is at **Phase 2 of 9**. It runs today, with real tests, and it does not
+This repository is at **Phase 3 of 9**. It runs today, with real tests, and it does not
 pretend to do more than it does.
 
 ## What is built and working right now
@@ -22,8 +22,10 @@ pretend to do more than it does.
 | Health and readiness probes, pagination, error envelope | Built |
 | Mock infrastructure provider + typed AWS stub behind one interface | Built |
 | React + TypeScript + Vite + Tailwind frontend: login, org select, incidents list | Built |
-| Pytest suite (auth, tenancy, lifecycle, provider, logging) | 67 tests passing |
-| Alert ingestion webhooks, agents, RAG, approvals, remediation, Docker, deploy | Not built yet (Phases 3-9) |
+| Pytest suite (auth, tenancy, lifecycle, ingestion, scenarios, provider, logging) | 100 tests passing |
+| Alert ingestion: CloudWatch + Prometheus + generic webhooks, HMAC auth, dedup, correlation, severity | Built, tested |
+| Ten synthetic incident scenarios with expected root cause, evidence and verification criteria | Built, tested |
+| Real AWS reads, agents, RAG, approvals, remediation, Docker, deploy | Not built yet (Phases 3b-9) |
 
 The incidents list in the UI is genuinely empty for a new organization. That is correct:
 nothing in this phase creates incidents automatically. You open one through the API.
@@ -149,7 +151,7 @@ result, so you can confirm a fresh checkout works end to end.
 
 ```bash
 cd backend
-pytest                 # 67 passed
+pytest                 # 100 passed
 ```
 
 The suite runs against a real SQLite database file (not mocks) with bcrypt at cost 4.
@@ -161,6 +163,7 @@ transitions, pagination, audit records, the provider contract and log redaction.
 
 - `docs/architecture/overview.md` - how the pieces fit, what exists, what is planned
 - `docs/architecture/incident-lifecycle.md` - the state machine and why it is shaped that way
+- `docs/architecture/ingestion.md` - webhook auth, dedup, correlation, severity, scenarios
 - `docs/architecture/agent-graph.md` - the nine agents, graph state and routing (Phase 4 design)
 - `docs/architecture/approval-flow.md` - risk classes and the approval record (Phase 6 design)
 - `docs/architecture/data-model.md` - tables that exist now, tables still to come
