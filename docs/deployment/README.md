@@ -3,9 +3,17 @@
 Target: a public demo URL, zero cost, no AWS account required. The mock infrastructure
 provider and the deterministic model are what make that possible.
 
-Status: the artefacts in this repository (Dockerfiles, compose, CI) are **written but not
-yet executed** - the build environment had no Docker daemon and no Postgres server. Treat
-the first `docker compose up` or CI run as part of the test, not as a formality.
+Status: **executed for real.** The service runs at <https://sentinelops-mbnk.onrender.com>
+on Render's free Docker tier with Render's free Postgres, deployed from this repository's
+`render.yaml`. The Dockerfile builds clean and all four migrations apply on Postgres. Four
+faults that only appear in a container were found this way and are fixed in the code:
+CORS origins arriving as a plain host (pydantic-settings JSON-decoded them before the
+validator ran), a missing Postgres driver, a scenario catalog resolved from a source-tree
+path the image does not have, and a hardcoded port instead of the host's `PORT`.
+
+What is still unexercised: `docker compose up` locally (no daemon here), and the Vercel
+frontend route in section 4 - this deployment serves the SPA from the API instead, so there
+is one origin and no CORS.
 
 ## 1. What gets deployed
 
@@ -57,7 +65,9 @@ Health check path: `/api/v1/health/ready`. The Dockerfile also sets a `HEALTHCHE
 platform restarts a container whose database connection has died.
 
 Do not run `alembic upgrade` in the start command: two replicas racing on migrations is how
-a deploy corrupts a schema. Run it once, as step 2 or as a release job.
+a deploy corrupts a schema. Run it once, as step 2 or as a release job. The current
+`backend/Dockerfile` does run it in the start command because the free tier is a single
+replica; that is the one place this document and the image disagree, deliberately.
 
 ## 4. Frontend
 
