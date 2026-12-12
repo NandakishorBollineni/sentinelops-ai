@@ -32,6 +32,12 @@ COPY --from=builder /wheels /wheels
 RUN pip install --no-cache-dir --no-index --find-links=/wheels /wheels/*.whl && rm -rf /wheels
 COPY --chown=sentinelops:sentinelops backend/ .
 COPY --from=web --chown=sentinelops:sentinelops /web/dist ./frontend_dist
+# The mock infrastructure provider loads its scenario catalog from a directory
+# resolved relative to the source tree (backend/../data/synthetic_incidents).
+# In this image that resolves to /data, so the catalog ships with the container.
+# Without it /api/v1/health/ready raises ScenarioError and the deploy never
+# turns live.
+COPY --chown=sentinelops:sentinelops data/ /data/
 USER sentinelops
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
