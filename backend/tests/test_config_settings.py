@@ -1,0 +1,33 @@
+"""Settings parsing.
+
+List-valued settings are documented as plain comma-separated environment
+variables (.env.example, docs/deployment, render.yaml). pydantic-settings
+JSON-decodes complex fields before validators run, so those documented values
+used to crash the container at import time with JSONDecodeError.
+"""
+
+from __future__ import annotations
+
+from app.core.config import Settings
+
+
+def _settings(monkeypatch, value: str) -> Settings:
+    monkeypatch.setenv("SENTINELOPS_CORS_ORIGINS", value)
+    monkeypatch.setenv("SENTINELOPS_ENVIRONMENT", "local")
+    return Settings(_env_file=None)
+
+
+def test_cors_origins_accepts_a_single_plain_origin(monkeypatch):
+    assert _settings(monkeypatch, "http://localhost:5173").cors_origins == [
+        "http://localhost:5173"
+    ]
+
+
+def test_cors_origins_accepts_comma_separated_origins(monkeypatch):
+    settings = _settings(monkeypatch, "https://a.example, https://b.example")
+    assert settings.cors_origins == ["https://a.example", "https://b.example"]
+
+
+def test_cors_origins_still_accepts_a_json_array(monkeypatch):
+    settings = _settings(monkeypatch, '["https://a.example"]')
+    assert settings.cors_origins == ["https://a.example"]
