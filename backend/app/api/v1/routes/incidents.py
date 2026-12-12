@@ -23,6 +23,7 @@ from app.schemas.incident import (
     IncidentEventOut,
     IncidentOut,
     IncidentTransitionRequest,
+    VerificationOut,
 )
 from app.agents.contracts import InvestigationReport
 from app.services.incident_service import IncidentService
@@ -113,6 +114,7 @@ def get_incident(
     detail = IncidentDetail.model_validate(incident)
     detail.events = [IncidentEventOut.model_validate(event) for event in events]
     detail.allowed_transitions = service.transitions_for(incident)
+    detail.verification = VerificationOut(**service.verification(incident_id))
     return detail
 
 

@@ -10,6 +10,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.context import get_request_id
@@ -21,7 +22,8 @@ from app.models.enums import (
     IncidentSource,
     IncidentStatus,
 )
-from app.models.incident import Incident
+from app.models.approval import ApprovalRequest, ExecutionLog
+from app.models.incident import Incident, IncidentEvent
 from app.models.user import User
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.incident_repository import IncidentRepository
@@ -159,6 +161,90 @@ class IncidentService:
         return incident
 
     # -- read ---------------------------------------------------------
+    def verification(self, incident_id: uuid.UUID) -> dict:
+        """Read remediation and its verification back out of the stored records.
+
+        The workspace used to render the investigation report's placeholder note
+        here, which kept saying no action had run long after one had. Everything
+        below comes from a row: the executed approval, its execution log, and the
+        criteria the verifier appended to the timeline.
+        """
+        executed = (
+            self.session.execute(
+                select(ApprovalRequest)
+                .where(
+                    ApprovalRequest.organization_id == self.organization_id,
+                    ApprovalRequest.incident_id == incident_id,
+                    ApprovalRequest.executed_at.is_not(None),
+                )
+                .order_by(ApprovalRequest.executed_at.desc())
+            )
+            .scalars()
+            .first()
+        )
+        log = None
+        if executed is not None:
+            log = (
+                self.session.execute(
+                    select(ExecutionLog)
+                    .where(ExecutionLog.approval_id == executed.id)
+                    .order_by(ExecutionLog.created_at.desc())
+                )
+                .scalars()
+                .first()
+            )
+
+        events = (
+            self.session.execute(
+                select(IncidentEvent)
+                .where(
+                    IncidentEvent.organization_id == self.organization_id,
+                    IncidentEvent.incident_id == incident_id,
+                )
+                .order_by(IncidentEvent.created_at.desc())
+            )
+            .scalars()
+            .all()
+        )
+        verdict = next(
+            (
+                event
+                for event in events
+                if isinstance(event.payload, dict) and event.payload.get("criteria")
+            ),
+            None,
+        )
+        criteria = list(verdict.payload["criteria"]) if verdict is not None else []
+        recovered = bool(verdict is not None and verdict.to_status is IncidentStatus.RESOLVED)
+
+        if executed is None:
+            note = (
+                "No remediation has executed for this incident yet, so there is nothing "
+                "to verify. Approve and execute an action and the criteria will appear here."
+            )
+        elif recovered:
+            note = (
+                f"Recovery confirmed: every criterion passed on telemetry re-queried after "
+                f"{executed.action} on {executed.target}."
+            )
+        else:
+            note = (
+                "Recovery NOT confirmed: at least one criterion failed on re-queried "
+                "telemetry, so the incident went back to investigation."
+            )
+
+        return {
+            "executed": executed is not None,
+            "recovered": recovered,
+            "action": executed.action if executed is not None else None,
+            "target": executed.target if executed is not None else None,
+            "provider": log.provider if log is not None else None,
+            "executed_at": executed.executed_at if executed is not None else None,
+            "verified_at": verdict.created_at if verdict is not None else None,
+            "criteria": criteria,
+            "note": note,
+        }
+
     def detail(self, incident_id: uuid.UUID) -> tuple[Incident, list]:
         incident = self.incidents.get_or_raise(incident_id, resource="Incident")
         return incident, self.incidents.events_for(incident.id)

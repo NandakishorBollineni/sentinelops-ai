@@ -188,3 +188,56 @@ def test_failed_verification_returns_the_incident_to_investigation(client, sessi
     row = session.get(Incident, uuid.UUID(incident["id"]))
     assert row.status is IncidentStatus.INVESTIGATING
     assert row.resolved_at is None
+
+
+def test_verification_panel_data_reflects_the_execution(client):
+    """The workspace must never show a placeholder verdict over a real execution.
+
+    This panel once read the investigation report's note, which said no action had
+    executed even when one had. The incident detail now carries the verdict built
+    from the executed approval, its execution log and the verifier's criteria.
+    """
+    token, incident, approvals = _prepared(client)
+
+    before = client.get(f"/api/v1/incidents/{incident['id']}", headers=auth(token)).json()
+    assert before["verification"]["executed"] is False
+    assert before["verification"]["recovered"] is False
+    assert before["verification"]["criteria"] == []
+    assert "nothing to verify" in before["verification"]["note"]
+
+    approval = approvals[0]
+    client.post(
+        f"/api/v1/approvals/{approval['id']}/approve",
+        json={"reason": "runbook match"},
+        headers=auth(token),
+    )
+    executed = client.post(f"/api/v1/approvals/{approval['id']}/execute", headers=auth(token))
+    assert executed.status_code == 200, executed.text
+    returned = executed.json()["criteria"]
+
+    after = client.get(f"/api/v1/incidents/{incident['id']}", headers=auth(token)).json()
+    verification = after["verification"]
+    assert after["status"] == "resolved"
+    assert verification["executed"] is True
+    assert verification["recovered"] is True
+    assert verification["action"] == approval["action"]
+    assert verification["target"] == approval["target"]
+    assert verification["provider"] == "mock"
+    assert verification["executed_at"] and verification["verified_at"]
+    assert verification["criteria"] == returned
+    assert all(item["passed"] for item in verification["criteria"])
+    assert "Recovery confirmed" in verification["note"]
+
+
+def test_verification_panel_says_nothing_executed_when_nothing_did(client):
+    """An approved-but-unexecuted action is still not evidence of recovery."""
+    token, incident, approvals = _prepared(client)
+    client.post(
+        f"/api/v1/approvals/{approvals[0]['id']}/approve",
+        json={"reason": "approved, not run"},
+        headers=auth(token),
+    )
+    detail = client.get(f"/api/v1/incidents/{incident['id']}", headers=auth(token)).json()
+    assert detail["status"] == "awaiting_approval"
+    assert detail["verification"]["executed"] is False
+    assert detail["verification"]["criteria"] == []

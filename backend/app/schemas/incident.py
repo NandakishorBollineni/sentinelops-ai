@@ -71,6 +71,34 @@ class IncidentOut(ORMModel):
     updated_at: datetime
 
 
+class VerificationCriterion(BaseModel):
+    """One thing the verifier checked after remediation ran."""
+
+    criterion: str
+    observed: str
+    passed: bool
+
+
+class VerificationOut(BaseModel):
+    """What the stored records say about remediation, not what a report guessed.
+
+    `executed` is false until an approval for this incident actually ran. When it
+    is true, `criteria` is the list the verifier wrote to the timeline, and
+    `recovered` is true only if every one of them passed.
+    """
+
+    executed: bool
+    recovered: bool
+    action: str | None = None
+    target: str | None = None
+    provider: str | None = None
+    executed_at: datetime | None = None
+    verified_at: datetime | None = None
+    criteria: list[VerificationCriterion] = Field(default_factory=list)
+    note: str
+
+
 class IncidentDetail(IncidentOut):
     events: list[IncidentEventOut] = Field(default_factory=list)
     allowed_transitions: list[IncidentStatus] = Field(default_factory=list)
+    verification: VerificationOut | None = None

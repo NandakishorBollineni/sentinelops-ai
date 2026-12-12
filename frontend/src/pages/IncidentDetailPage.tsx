@@ -277,14 +277,80 @@ export function IncidentDetailPage() {
             )}
           </Panel>
 
-          {report?.verification ? (
-            <Panel title="Verification">
-              <p className={`text-sm font-medium ${report.verification.recovered ? "text-emerald-700" : "text-amber-700"}`}>
-                {report.verification.recovered ? "Recovery confirmed" : "Recovery NOT confirmed"}
-              </p>
-              <p className="mt-1 text-xs text-ink-500">{report.verification.note}</p>
-            </Panel>
-          ) : null}
+          <Panel
+            title="Verification"
+            meta={
+              incident.verification?.executed
+                ? `${incident.verification.criteria.length} criteria checked`
+                : undefined
+            }
+          >
+            {incident.verification ? (
+              <>
+                <p
+                  className={`text-sm font-medium ${
+                    !incident.verification.executed
+                      ? "text-ink-600"
+                      : incident.verification.recovered
+                        ? "text-emerald-700"
+                        : "text-amber-700"
+                  }`}
+                >
+                  {!incident.verification.executed
+                    ? "Nothing executed yet"
+                    : incident.verification.recovered
+                      ? "Recovery confirmed"
+                      : "Recovery NOT confirmed"}
+                </p>
+                <p className="mt-1 text-xs text-ink-500">{incident.verification.note}</p>
+
+                {incident.verification.executed ? (
+                  <dl className="mt-3 space-y-1.5 text-xs">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-ink-500">Action</dt>
+                      <dd className="text-right text-ink-800">
+                        {incident.verification.action} on {incident.verification.target}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-ink-500">Executed</dt>
+                      <dd className="text-ink-800">
+                        {incident.verification.executed_at ? when(incident.verification.executed_at) : "—"}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-ink-500">Verified</dt>
+                      <dd className="text-ink-800">
+                        {incident.verification.verified_at ? when(incident.verification.verified_at) : "—"}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-ink-500">Provider</dt>
+                      <dd className="text-ink-800">{incident.verification.provider ?? "—"}</dd>
+                    </div>
+                  </dl>
+                ) : null}
+
+                {incident.verification.criteria.length ? (
+                  <ul className="mt-3 space-y-1.5">
+                    {incident.verification.criteria.map((item, index) => (
+                      <li key={index} className="rounded border border-ink-100 px-2.5 py-2">
+                        <p className="flex items-start justify-between gap-2 text-xs font-medium text-ink-800">
+                          <span>{item.criterion}</span>
+                          <span className={item.passed ? "text-emerald-700" : "text-red-700"}>
+                            {item.passed ? "passed" : "failed"}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-ink-500">{item.observed}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-sm text-ink-500">No verification data for this incident.</p>
+            )}
+          </Panel>
 
           <Panel title="Incident facts">
             <dl className="space-y-1.5 text-sm">

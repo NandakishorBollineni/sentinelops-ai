@@ -46,9 +46,29 @@ export interface IncidentEvent {
   created_at: string;
 }
 
+export interface VerificationCriterion {
+  criterion: string;
+  observed: string;
+  passed: boolean;
+}
+
+/** What the stored records say about remediation - never a placeholder. */
+export interface Verification {
+  executed: boolean;
+  recovered: boolean;
+  action: string | null;
+  target: string | null;
+  provider: string | null;
+  executed_at: string | null;
+  verified_at: string | null;
+  criteria: VerificationCriterion[];
+  note: string;
+}
+
 export interface IncidentDetail extends Incident {
   events: IncidentEvent[];
   allowed_transitions: IncidentStatus[];
+  verification: Verification | null;
 }
 
 export interface PageResponse<T> {

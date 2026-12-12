@@ -3,6 +3,14 @@ import { Navigate } from "react-router-dom";
 import { Button, Field } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
 
+/**
+ * The public demo account. These credentials are printed on this page on purpose:
+ * the demo organization is seeded, read-mostly data on a free host, and a reviewer
+ * who cannot get in is a reviewer who closes the tab.
+ */
+const DEMO_EMAIL = "demo@acmesre.dev";
+const DEMO_PASSWORD = "SentinelDemo2026!";
+
 export function LoginPage() {
   const { status, signIn, error } = useAuth();
   const [email, setEmail] = useState("");
@@ -12,6 +20,18 @@ export function LoginPage() {
 
   if (status === "ready") return <Navigate to="/incidents" replace />;
   if (status === "needs_organization") return <Navigate to="/select-organization" replace />;
+
+  async function signInToDemo() {
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      await signIn(DEMO_EMAIL, DEMO_PASSWORD);
+    } catch (caught) {
+      setFormError(caught instanceof Error ? caught.message : "Demo sign-in failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -72,10 +92,27 @@ export function LoginPage() {
               {submitting ? "Signing in…" : "Sign in"}
             </Button>
           </form>
+
+          <div className="mt-5 border-t border-ink-100 pt-5">
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full"
+              disabled={submitting}
+              onClick={() => void signInToDemo()}
+            >
+              Sign in to the demo
+            </Button>
+            <p className="mt-2 text-center text-xs text-ink-500">
+              A seeded organization with a resolved incident. Credentials if you would rather type
+              them: <span className="font-mono text-ink-700">{DEMO_EMAIL}</span> /{" "}
+              <span className="font-mono text-ink-700">{DEMO_PASSWORD}</span>
+            </p>
+          </div>
         </div>
 
         <p className="mt-6 text-center text-xs text-ink-400">
-          Accounts are created through the API in this phase. See the README for the curl command.
+          Registering your own account through the API creates a fresh organization with no data.
         </p>
       </div>
     </div>
