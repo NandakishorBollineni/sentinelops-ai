@@ -1,15 +1,28 @@
-# Multi-stage build: wheels are built once, the runtime image carries no compiler.
-FROM python:3.12-slim AS builder
+# Build context is the repository root (see render.yaml / docker-compose.yml),
+# because the image bundles both the API and the built frontend.
+#   docker build -f backend/Dockerfile -t sentinelops .
 
+# --- frontend build ---------------------------------------------------
+FROM node:22-slim AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+COPY frontend ./
+# Same origin: the SPA calls /api on whatever host serves it.
+ENV VITE_API_BASE_URL=""
+RUN npm run build
+
+# --- python wheels ----------------------------------------------------
+FROM python:3.12-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev \
     && rm -rf /var/lib/apt/lists/*
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip wheel --wheel-dir /wheels -r requirements.txt
 
+# --- runtime ----------------------------------------------------------
 FROM python:3.12-slim AS runtime
-
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libpq5 curl \
@@ -17,15 +30,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends libpq5 curl \
     && useradd --create-home --uid 10001 sentinelops
 COPY --from=builder /wheels /wheels
 RUN pip install --no-cache-dir --no-index --find-links=/wheels /wheels/*.whl && rm -rf /wheels
-
-COPY --chown=sentinelops:sentinelops . .
+COPY --chown=sentinelops:sentinelops backend/ .
+COPY --from=web --chown=sentinelops:sentinelops /web/dist ./frontend_dist
 USER sentinelops
-
 EXPOSE 8000
-# Readiness, not liveness: a container with a dead database should be replaced.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8000/api/v1/health/ready || exit 1
-
-# Migrations run as a separate one-shot command (see docker-compose.yml), never
-# on container start: two replicas racing on alembic is a bad way to start a day.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# Migrations run once as a release step (see docs/deployment); on a single free
+# instance the start command runs them first, which is safe with one replica.
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]

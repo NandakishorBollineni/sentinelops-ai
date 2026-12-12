@@ -23,3 +23,6 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Built frontend bundled into the API image (created by backend/Dockerfile)
+backend/frontend_dist/

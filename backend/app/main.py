@@ -10,8 +10,12 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
@@ -74,6 +78,39 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
 
+    _mount_frontend(app)
+    return app
+
+
+#: Built frontend copied next to the app by the Dockerfile (or symlinked locally).
+WEB_DIR = Path(__file__).resolve().parents[1] / "frontend_dist"
+
+
+def _mount_frontend(app: FastAPI) -> None:
+    """Serve the built SPA from the same origin as the API when it is present.
+
+    One service, one URL, no CORS. The catch-all is registered last and refuses
+    anything under /api so an unknown API path is still a JSON 404.
+    """
+    if not WEB_DIR.is_dir():
+        logger.info("frontend_not_bundled", extra={"expected_at": str(WEB_DIR)})
+        return
+
+    assets = WEB_DIR / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa(full_path: str) -> FileResponse:
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (WEB_DIR / full_path).resolve()
+        if full_path and candidate.is_file() and str(candidate).startswith(str(WEB_DIR)):
+            return FileResponse(candidate)
+        return FileResponse(WEB_DIR / "index.html")
+
+
+def _unused_root(app: FastAPI) -> None:
     @app.get("/", include_in_schema=False)
     def root() -> dict[str, str]:
         return {
