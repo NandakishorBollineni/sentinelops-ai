@@ -32,16 +32,17 @@ COPY --from=builder /wheels /wheels
 RUN pip install --no-cache-dir --no-index --find-links=/wheels /wheels/*.whl && rm -rf /wheels
 COPY --chown=sentinelops:sentinelops backend/ .
 COPY --from=web --chown=sentinelops:sentinelops /web/dist ./frontend_dist
-# The mock infrastructure provider loads its scenario catalog from a directory
-# resolved relative to the source tree (backend/../data/synthetic_incidents).
-# In this image that resolves to /data, so the catalog ships with the container.
-# Without it /api/v1/health/ready raises ScenarioError and the deploy never
-# turns live.
-COPY --chown=sentinelops:sentinelops data/ /data/
+# The mock infrastructure provider reads its scenario catalog from disk. A local
+# checkout resolves it from the source tree, which a container does not have, so
+# the catalog is copied next to the app and pointed at explicitly. Without it
+# /api/v1/health/ready raises ScenarioError and the deploy never turns live.
+COPY --chown=sentinelops:sentinelops data/ /app/data/
+ENV SENTINELOPS_SCENARIO_DIR=/app/data/synthetic_incidents
 USER sentinelops
+# Render (and most container hosts) inject PORT; the app must bind to it.
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8000/api/v1/health/ready || exit 1
+    CMD curl -fsS "http://127.0.0.1:${PORT:-8000}/api/v1/health/ready" || exit 1
 # Migrations run once as a release step (see docs/deployment); on a single free
 # instance the start command runs them first, which is safe with one replica.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]

@@ -13,6 +13,7 @@ synthetic by the provider.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -20,7 +21,20 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-SCENARIO_DIR = Path(__file__).resolve().parents[4] / "data" / "synthetic_incidents"
+def default_scenario_dir() -> Path:
+    """Where the scenario catalog lives.
+
+    A local checkout resolves it from the source tree (repo/data/synthetic_incidents).
+    A container does not have that tree, so the image copies the catalog next to the
+    application and points SENTINELOPS_SCENARIO_DIR at it.
+    """
+    override = os.environ.get("SENTINELOPS_SCENARIO_DIR")
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parents[4] / "data" / "synthetic_incidents"
+
+
+SCENARIO_DIR = default_scenario_dir()
 
 
 class ScenarioError(RuntimeError):
@@ -99,7 +113,7 @@ class ScenarioCatalog:
 
 
 def load_catalog(directory: Path | None = None) -> ScenarioCatalog:
-    directory = directory or SCENARIO_DIR
+    directory = directory or default_scenario_dir()
     if not directory.is_dir():
         raise ScenarioError(f"scenario directory not found: {directory}")
 

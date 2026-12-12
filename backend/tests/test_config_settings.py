@@ -47,3 +47,11 @@ def test_heroku_style_database_url_is_normalised(monkeypatch):
 def test_sqlite_urls_are_left_alone(monkeypatch):
     monkeypatch.setenv("SENTINELOPS_DATABASE_URL", "sqlite+pysqlite:///./x.db")
     assert Settings(_env_file=None).database_url == "sqlite+pysqlite:///./x.db"
+
+
+def test_scenario_dir_can_be_pointed_at_a_packaged_catalog(monkeypatch, tmp_path):
+    """The image has no source tree; the catalog path comes from the environment."""
+    from app.integrations.infrastructure import scenarios
+
+    monkeypatch.setenv("SENTINELOPS_SCENARIO_DIR", str(tmp_path))
+    assert scenarios.default_scenario_dir() == tmp_path
