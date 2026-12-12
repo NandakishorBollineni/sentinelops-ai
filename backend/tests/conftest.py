@@ -50,11 +50,17 @@ def _schema() -> None:
 
 @pytest.fixture(autouse=True)
 def _clean_tables(_schema) -> None:
+    from app.integrations.infrastructure.factory import reset_provider_cache
+
+    reset_provider_cache()
     yield
     engine = get_engine()
     with engine.begin() as connection:
         for table in reversed(Base.metadata.sorted_tables):
             connection.execute(table.delete())
+    # The mock provider remembers which refs were remediated; that state must not
+    # leak between tests, or verification would pass without an action.
+    reset_provider_cache()
 
 
 @pytest.fixture

@@ -92,6 +92,10 @@ class MockInfrastructureProvider(InfrastructureProvider):
         self.scenario = scenario
         self.seed = seed
         self.catalog = catalog if catalog is not None else get_catalog()
+        #: refs whose remediation has been applied in this process. A mock action
+        #: has to have an effect, or verification could never be exercised; the
+        #: effect is explicit, deterministic and labelled synthetic.
+        self._remediated: set[str] = set()
 
     # -- helpers ------------------------------------------------------
     def _provenance(self, ref: str, scenario: Scenario | None = None) -> DataProvenance:
@@ -102,6 +106,15 @@ class MockInfrastructureProvider(InfrastructureProvider):
             collected_at=datetime.now(timezone.utc),
             source_ref=source,
         )
+
+    def mark_remediated(self, provider_ref: str) -> None:
+        self._remediated.add(provider_ref)
+
+    def clear_remediation(self) -> None:
+        self._remediated.clear()
+
+    def is_remediated(self, provider_ref: str) -> bool:
+        return provider_ref in self._remediated
 
     def list_scenarios(self) -> list[str]:
         return self.catalog.ids()
@@ -132,12 +145,19 @@ class MockInfrastructureProvider(InfrastructureProvider):
         scenario = self.catalog.for_ref(provider_ref)
 
         definition = None
-        if scenario:
+        if scenario and provider_ref not in self._remediated:
             definition = next((m for m in scenario.metrics if m.metric == name), None)
 
+        if provider_ref in self._remediated:
+            # After a successful remediation the scenario's own baseline is the
+            # healthy state: steady, no ramp.
+            definition = next((m for m in scenario.metrics if m.metric == name), None) if scenario else None
         if definition is not None:
             unit = definition.unit
-            baseline, peak, shape = definition.baseline, definition.peak, definition.shape
+            if provider_ref in self._remediated:
+                baseline, peak, shape = definition.baseline, definition.baseline, "steady"
+            else:
+                baseline, peak, shape = definition.baseline, definition.peak, definition.shape
         else:
             unit = _UNITS.get(name, "count")
             baseline = _BASELINE.get(name, 10.0)
@@ -166,7 +186,7 @@ class MockInfrastructureProvider(InfrastructureProvider):
         scenario = self.catalog.for_ref(provider_ref)
         now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
 
-        if scenario:
+        if scenario and provider_ref not in self._remediated:
             entries = [
                 LogEntry(
                     timestamp=now - timedelta(minutes=entry.offset_minutes),

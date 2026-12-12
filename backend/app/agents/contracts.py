@@ -21,6 +21,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.enums import RiskClass as RiskClassDB
+
 
 class EvidenceKind(str, Enum):
     LOG = "log"
@@ -104,11 +106,9 @@ class Hypothesis(BaseModel):
     scoring_note: str = Field(description="how the confidence number was produced")
 
 
-class RiskClass(str, Enum):
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
-    CRITICAL = "critical"
+# The risk enum lives with the persistence layer so the agent contract and the
+# approval table cannot drift apart.
+RiskClass = RiskClassDB
 
 
 class RemediationStep(BaseModel):

@@ -5,7 +5,7 @@ platform takes the alert, gathers telemetry, ranks root-cause hypotheses with ev
 proposes a remediation plan, waits for a human to approve anything risky, executes the
 approved action, and only marks the incident resolved after verification passes.
 
-This repository is at **Phase 4 of 9**. It runs today, with real tests, and it does not
+This repository is at **Phase 6 of 9**. The incident loop closes end to end. It runs today, with real tests, and it does not
 pretend to do more than it does.
 
 ## What is built and working right now
@@ -23,10 +23,13 @@ pretend to do more than it does.
 | Mock infrastructure provider + typed AWS stub behind one interface | Built |
 | React + TypeScript + Vite + Tailwind frontend: login, org select, incidents list | Built |
 | LangGraph investigation graph, nine typed agents, budgets, deterministic fake model | Built, tested |
-| Pytest suite (auth, tenancy, lifecycle, ingestion, scenarios, agents, provider, logging) | 112 tests passing |
+| Pytest suite (auth, tenancy, lifecycle, ingestion, scenarios, agents, knowledge, approvals, provider, logging) | 130 tests passing |
 | Alert ingestion: CloudWatch + Prometheus + generic webhooks, HMAC auth, dedup, correlation, severity | Built, tested |
 | Ten synthetic incident scenarios with expected root cause, evidence and verification criteria | Built, tested |
-| Real AWS reads, RAG, approvals, remediation, investigation UI, Docker, deploy | Not built yet (Phases 3b, 5-9) |
+| Knowledge base: chunking, embeddings, cosine search, citations, untrusted-content tests | Built, tested |
+| Approval engine: risk classes, expiry, idempotency, role-gated decisions | Built, tested |
+| Sandbox execution through the provider, then verification against criteria | Built, tested (mock provider) |
+| Real AWS reads and writes, investigation UI, Copilot, Docker, deploy | Not built yet (Phases 3b, 7-9) |
 
 The incidents list in the UI is genuinely empty for a new organization. That is correct:
 nothing in this phase creates incidents automatically. You open one through the API.
@@ -152,7 +155,7 @@ result, so you can confirm a fresh checkout works end to end.
 
 ```bash
 cd backend
-pytest                 # 112 passed
+pytest                 # 130 passed
 ```
 
 The suite runs against a real SQLite database file (not mocks) with bcrypt at cost 4.
@@ -165,6 +168,8 @@ transitions, pagination, audit records, the provider contract and log redaction.
 - `docs/architecture/overview.md` - how the pieces fit, what exists, what is planned
 - `docs/architecture/incident-lifecycle.md` - the state machine and why it is shaped that way
 - `docs/architecture/ingestion.md` - webhook auth, dedup, correlation, severity, scenarios
+- `docs/architecture/knowledge-base.md` - retrieval, citations, untrusted content
+- `docs/architecture/approvals-and-verification.md` - risk classes, execution, verification
 - `docs/architecture/agent-graph.md` - the nine agents, graph state, routing, and the deployment/root-cause boundary
 - `docs/architecture/approval-flow.md` - risk classes and the approval record (Phase 6 design)
 - `docs/architecture/data-model.md` - tables that exist now, tables still to come

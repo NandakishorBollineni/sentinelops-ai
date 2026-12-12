@@ -49,18 +49,24 @@ incidents list; 67 passing tests.
   an `agent_executions` table; node-level retries with backoff and a real LangGraph
   checkpointer (Postgres-backed) land with Phase 6 when execution makes them matter.
 
-## Phase 5 - Investigation intelligence
+## Phase 5 - Investigation intelligence (knowledge base done, RAG wiring pending)
 - Log, metric, deployment and dependency analysis producing real evidence.
 - RAG over runbooks and past incidents with pgvector, chunking, metadata filters and
   citations; retrieved content is treated as untrusted data.
-- Exit criteria: for the ten synthetic scenarios, the correct root cause ranks first in at
-  least the number measured and reported (no target claimed before measurement).
+- Done: documents, chunks, pgvector-ready embeddings, cosine search with citations,
+  versioning, kind filters, and the untrusted-content tests. 9 tests.
+- Pending: wiring retrieval into the root-cause agent, a reranker, and the relevance
+  evaluation.
 
-## Phase 6 - Remediation and approval
-- Risk classification, approval records, idempotent execution, execution logs, and
-  verification against explicit criteria.
-- Exit criteria: no action above LOW risk executes without an approval row; an expired or
-  reused approval is refused; an unverified "fix" cannot resolve an incident.
+## Phase 6 - Remediation and approval (done)
+- Risk classes with role requirements and per-class expiry, approval records, idempotent
+  execution, execution logs, provider execution and verification against criteria.
+- Exit criteria met: no action executes without an approved row; an expired or reused
+  approval is refused (a real bug here was caught by the test); a failed verification
+  returns the incident to investigating instead of resolving it. The full loop runs end to
+  end against the mock provider and reaches `resolved` only through `verifying`.
+- Pending: real provider writes (needs AWS), notification of pending approvals, and the
+  runbook-command executor.
 
 ## Phase 7 - Frontend workflows
 - Incident workspace (timeline, evidence, hypotheses, plan, approval, execution,
