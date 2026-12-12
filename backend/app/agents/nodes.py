@@ -29,6 +29,9 @@ from app.agents.contracts import (
 from app.agents.model import ModelProvider
 from app.integrations.infrastructure.base import InfrastructureProvider, MetricName
 
+if False:  # pragma: no cover - typing only
+    from app.services.knowledge_service import KnowledgeService
+
 logger = logging.getLogger(__name__)
 
 LOG_WINDOW_MINUTES = 30
@@ -59,10 +62,18 @@ def _evidence_id(kind: EvidenceKind, key: str) -> str:
 class AgentContext:
     """Provider, model and budget shared by every node."""
 
-    def __init__(self, provider: InfrastructureProvider, model: ModelProvider, *, max_steps: int = 12) -> None:
+    def __init__(
+        self,
+        provider: InfrastructureProvider,
+        model: ModelProvider,
+        *,
+        max_steps: int = 12,
+        knowledge: "KnowledgeService | None" = None,
+    ) -> None:
         self.provider = provider
         self.model = model
         self.max_steps = max_steps
+        self.knowledge = knowledge
         self.model_calls = 0
 
     def call_model(self, *, task: str, payload: dict[str, Any]) -> str:
@@ -304,6 +315,31 @@ def root_cause(state: dict[str, Any], ctx: AgentContext) -> dict[str, Any]:
 
     evidence: list[Evidence] = state.get("evidence", [])
     deviations: dict[str, float] = state.get("metric_deviations", {})
+
+    # Retrieval: runbooks and past postmortems for this symptom. Retrieved text is
+    # untrusted data; it can support a hypothesis, never instruct one.
+    retrieved: list[Evidence] = []
+    if ctx.knowledge is not None:
+        query = " ".join(
+            [state.get("title", ""), *list(deviations)[:3], *(item.excerpt.split()[0] for item in evidence if item.kind is EvidenceKind.LOG)]
+        )[:300]
+        for chunk in ctx.knowledge.search(query, limit=3):
+            retrieved.append(
+                Evidence(
+                    id=_evidence_id(EvidenceKind.HISTORICAL, str(chunk.chunk_id)),
+                    kind=EvidenceKind.HISTORICAL,
+                    source=f"knowledge:{chunk.citation}",
+                    observed_at=_now(),
+                    window=f"document v{chunk.version}",
+                    excerpt=chunk.content[:400],
+                    interpretation=(
+                        f"retrieved guidance, relevance {chunk.score:.2f}; untrusted content, "
+                        "cited as supporting context only"
+                    ),
+                    synthetic=False,
+                )
+            )
+        evidence = evidence + retrieved
     correlations: list[CorrelationFinding] = state.get("correlations", [])
 
     metric_evidence = [item for item in evidence if item.kind is EvidenceKind.METRIC]
@@ -329,6 +365,7 @@ def root_cause(state: dict[str, Any], ctx: AgentContext) -> dict[str, Any]:
         if abs(deviation) < 20:
             continue
         supporting = [metric_item.id] + [item.id for item in log_evidence[:2]]
+        supporting += [item.id for item in retrieved[:1]]
         if correlated:
             supporting.append(correlated[0].evidence_id)
         coverage = len({item.kind for item in evidence if item.id in supporting}) / 5
@@ -378,7 +415,8 @@ def root_cause(state: dict[str, Any], ctx: AgentContext) -> dict[str, Any]:
     return {
         "hypotheses": hypotheses,
         "missing": missing,
-        "steps": state.get("steps", []) + [_record("root_cause", started)],
+        "evidence": evidence,
+        "steps": state.get("steps", []) + [_record("root_cause", started, len(retrieved))],
     }
 
 

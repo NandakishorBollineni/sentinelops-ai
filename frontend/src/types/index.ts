@@ -101,3 +101,71 @@ export interface ApiErrorBody {
   details: Record<string, unknown>;
   request_id: string | null;
 }
+
+export interface Approval {
+  id: string;
+  incident_id: string;
+  action: string;
+  target: string;
+  risk_class: "low" | "medium" | "high" | "critical";
+  status: "pending" | "approved" | "rejected" | "expired" | "executed" | "failed";
+  rationale: string | null;
+  rollback_plan: string | null;
+  requested_by: string;
+  approver_user_id: string | null;
+  decision_reason: string | null;
+  decided_at: string | null;
+  expires_at: string;
+  executed_at: string | null;
+  execution_detail: string | null;
+  created_at: string;
+}
+
+export interface ExecutionResult {
+  approval: Approval;
+  recovered: boolean;
+  criteria: { criterion: string; observed: string; passed: boolean }[];
+  provider: string;
+}
+
+export interface EvidenceItem {
+  id: string;
+  kind: "log" | "metric" | "deployment" | "topology" | "historical";
+  source: string;
+  observed_at: string;
+  window: string;
+  excerpt: string;
+  interpretation: string;
+  synthetic: boolean;
+}
+
+export interface Hypothesis {
+  origin: string;
+  statement: string;
+  confidence: number;
+  supporting_evidence_ids: string[];
+  contradicting_evidence_ids: string[];
+  missing_evidence: string[];
+  scoring_note: string;
+}
+
+export interface InvestigationReport {
+  incident_id: string;
+  service_ref: string | null;
+  summary: string;
+  confirmed_facts: string[];
+  hypotheses: Hypothesis[];
+  evidence: EvidenceItem[];
+  missing_evidence: string[];
+  remediation: {
+    steps: { action: string; target: string; risk_class: string; reversible: boolean; rationale: string }[];
+    requires_approval: boolean;
+    highest_risk: string;
+    based_on_evidence_ids: string[];
+  } | null;
+  verification: { recovered: boolean; criteria: unknown[]; evidence_ids: string[]; note: string } | null;
+  steps: { node: string; duration_ms: number; evidence_added: number }[];
+  terminal_reason: string | null;
+  model_calls: number;
+  synthetic_data: boolean;
+}

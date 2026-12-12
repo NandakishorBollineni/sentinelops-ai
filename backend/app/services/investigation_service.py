@@ -29,6 +29,7 @@ from app.repositories.audit_repository import AuditRepository
 from app.repositories.incident_repository import IncidentRepository
 from app.repositories.service_repository import ServiceRepository
 from app.services.incident_state_machine import can_transition
+from app.services.knowledge_service import KnowledgeService
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,7 @@ class InvestigationService:
             onset=incident.detected_at or datetime.now(timezone.utc),
             provider=self.provider,
             model=self.model,
+            knowledge=KnowledgeService(self.session, self.organization_id),
         )
 
         self._apply_transitions(incident, report, actor_id)

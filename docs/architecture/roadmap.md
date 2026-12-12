@@ -68,10 +68,14 @@ incidents list; 67 passing tests.
 - Pending: real provider writes (needs AWS), notification of pending approvals, and the
   runbook-command executor.
 
-## Phase 7 - Frontend workflows
+## Phase 7 - Frontend workflows (workspace done)
 - Incident workspace (timeline, evidence, hypotheses, plan, approval, execution,
   verification), approval center, audit view, service map, knowledge base.
-- Exit criteria: every number on screen traces to an API field; no placeholder metrics.
+- Done: incident workspace reading the real API - hypotheses with confidence bars and the
+  scoring note, evidence with kind/source/synthetic badges, remediation plan, approval
+  panel with approve/reject/execute, verification state, full timeline, incident facts.
+  Incidents list links into it.
+- Pending: dedicated approval-centre page, audit view, service map, knowledge management.
 
 ## Phase 8 - Evaluation
 - The ten-scenario benchmark, accuracy/false-claim/grounding/latency/cost metrics, and a

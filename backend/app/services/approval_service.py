@@ -55,6 +55,11 @@ VERIFICATION_METRICS = (
     MetricName.ERROR_RATE,
 )
 TOLERANCE_PERCENT = 25.0
+#: A relative tolerance is meaningless on a metric that sits near zero: an error
+#: rate wobbling 0.17 -> 0.41 is 142% of the start value and completely healthy.
+#: Each unit therefore gets an absolute floor, and a real regression (0.4 -> 26)
+#: still fails because it clears the floor by orders of magnitude.
+TOLERANCE_FLOOR = {"percent": 0.5, "milliseconds": 10.0, "bytes_per_second": 1000.0}
 
 
 class ApprovalService:
@@ -328,12 +333,17 @@ class ApprovalService:
             first, last = series.points[0].value, series.points[-1].value
             if first <= 0:
                 continue
-            deviation = abs(last - first) / first * 100
+            delta = abs(last - first)
+            floor = TOLERANCE_FLOOR.get(series.unit, 1.0)
+            allowed = max(first * TOLERANCE_PERCENT / 100, floor)
             criteria.append(
                 {
-                    "criterion": f"{metric.value} within {TOLERANCE_PERCENT:.0f}% of the post-action baseline",
-                    "observed": f"{first} -> {last} ({deviation:+.0f}%)",
-                    "passed": deviation <= TOLERANCE_PERCENT,
+                    "criterion": (
+                        f"{metric.value} within {TOLERANCE_PERCENT:.0f}% of the post-action baseline "
+                        f"or {floor:g} {series.unit}"
+                    ),
+                    "observed": f"{first} -> {last} (delta {delta:.2f} {series.unit}, allowed {allowed:.2f})",
+                    "passed": delta <= allowed,
                 }
             )
         errors = [entry for entry in self.provider.query_logs(service_ref, window_minutes=10) if entry.level.value == "error"]

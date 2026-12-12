@@ -115,8 +115,9 @@ def run_investigation(
     model: ModelProvider,
     max_steps: int = 12,
     thread_id: str | None = None,
+    knowledge=None,
 ) -> InvestigationReport:
-    ctx = AgentContext(provider, model, max_steps=max_steps)
+    ctx = AgentContext(provider, model, max_steps=max_steps, knowledge=knowledge)
     app = build_graph(ctx)
     initial: InvestigationState = {
         "incident_id": incident_id,

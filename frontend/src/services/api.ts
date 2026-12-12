@@ -7,6 +7,8 @@
 
 import type {
   ApiErrorBody,
+  Approval,
+  ExecutionResult,
   Incident,
   IncidentDetail,
   MeResponse,
@@ -118,5 +120,36 @@ export const api = {
 
   getIncident(id: string): Promise<IncidentDetail> {
     return request<IncidentDetail>(`/incidents/${id}`);
+  },
+
+  listApprovals(status?: string): Promise<Approval[]> {
+    const query = status ? `?status=${status}` : "";
+    return request<Approval[]>(`/approvals${query}`);
+  },
+
+  requestApprovals(incidentId: string): Promise<Approval[]> {
+    return request<Approval[]>(`/incidents/${incidentId}/approvals`, { method: "POST" });
+  },
+
+  approve(approvalId: string, reason?: string): Promise<Approval> {
+    return request<Approval>(`/approvals/${approvalId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason ?? null }),
+    });
+  },
+
+  reject(approvalId: string, reason?: string): Promise<Approval> {
+    return request<Approval>(`/approvals/${approvalId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason ?? null }),
+    });
+  },
+
+  execute(approvalId: string): Promise<ExecutionResult> {
+    return request<ExecutionResult>(`/approvals/${approvalId}/execute`, { method: "POST" });
+  },
+
+  investigate(incidentId: string): Promise<unknown> {
+    return request<unknown>(`/incidents/${incidentId}/investigate`, { method: "POST" });
   },
 };

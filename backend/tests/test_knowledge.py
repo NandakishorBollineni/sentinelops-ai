@@ -152,3 +152,44 @@ def test_a_poisoned_document_cannot_create_an_approval_or_an_execution(client):
 
     assert client.get("/api/v1/approvals", headers=auth(token)).json() == []
     assert client.get("/api/v1/incidents", headers=auth(token)).json()["total"] == 0
+
+
+def test_retrieval_reaches_the_hypothesis_as_a_citation(client, session):
+    """A RAG system whose retrieval never reaches the answer is decoration."""
+    import uuid as _uuid
+
+    from app.agents.model import DeterministicModel
+    from app.integrations.infrastructure.mock import MockInfrastructureProvider
+    from app.orchestration.graph import run_investigation
+    from app.services.knowledge_service import KnowledgeService
+
+    token, org_id = _service(client)
+    client.post(
+        "/api/v1/knowledge/documents",
+        json={"slug": "high-cpu", "title": "Runbook: high CPU",
+              "content": (RUNBOOKS / "high-cpu.md").read_text()},
+        headers=auth(token),
+    )
+
+    report = run_investigation(
+        incident_id="i-1",
+        organization_id=org_id,
+        title="High CPU on checkout-api",
+        severity="sev2",
+        service_ref="i-checkout-01",
+        service_name="checkout-api",
+        onset=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+        provider=MockInfrastructureProvider(),
+        model=DeterministicModel(),
+        knowledge=KnowledgeService(session, _uuid.UUID(org_id)),
+    )
+
+    historical = [item for item in report.evidence if item.kind.value == "historical"]
+    assert historical, "the runbook should have been retrieved"
+    assert historical[0].source.startswith("knowledge:")
+    assert "v1" in historical[0].source
+    top = report.top_hypothesis
+    assert top is not None
+    assert any(item_id == historical[0].id for item_id in top.supporting_evidence_ids), (
+        "the hypothesis must cite the retrieved runbook, not just the telemetry"
+    )

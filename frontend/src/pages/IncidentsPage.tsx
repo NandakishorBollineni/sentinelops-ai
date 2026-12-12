@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ApiError, api } from "../services/api";
 import type { Incident, IncidentStatus, PageResponse, StatusCounts } from "../types";
 import { EmptyState, SeverityBadge, Spinner, StatusBadge } from "../components/ui";
@@ -239,7 +240,7 @@ export function IncidentsPage() {
                       <span className="mb-0.5 block font-mono text-[11px] text-ink-400 sm:hidden">
                         {incident.reference}
                       </span>
-                      <span className="block truncate font-medium text-ink-900">{incident.title}</span>
+                      <Link to={`/incidents/${incident.id}`} className="block truncate font-medium text-ink-900 hover:text-signal-700 hover:underline">{incident.title}</Link>
                       {incident.description ? (
                         <span className="mt-0.5 block truncate text-xs text-ink-500">
                           {incident.description}
