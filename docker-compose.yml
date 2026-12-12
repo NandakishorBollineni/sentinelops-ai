@@ -1,0 +1,57 @@
+# Local parity stack. Written for Phase 9; not yet exercised in this environment
+# (no Docker daemon available), so treat the first `docker compose up` as a test
+# in its own right. See docs/deployment/README.md.
+name: sentinelops
+
+services:
+  db:
+    # pgvector image so the embedding column is a real VECTOR(256) locally too.
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: sentinelops
+      POSTGRES_PASSWORD: sentinelops
+      POSTGRES_DB: sentinelops
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinelops"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      SENTINELOPS_DATABASE_URL: postgresql+psycopg://sentinelops:sentinelops@db:5432/sentinelops
+      SENTINELOPS_JWT_SECRET: ${SENTINELOPS_JWT_SECRET:?set SENTINELOPS_JWT_SECRET}
+      SENTINELOPS_WEBHOOK_SECRET: ${SENTINELOPS_WEBHOOK_SECRET:-}
+      SENTINELOPS_ENVIRONMENT: local
+    depends_on:
+      db: {condition: service_healthy}
+    restart: "no"
+
+  backend:
+    build: ./backend
+    environment:
+      SENTINELOPS_DATABASE_URL: postgresql+psycopg://sentinelops:sentinelops@db:5432/sentinelops
+      SENTINELOPS_JWT_SECRET: ${SENTINELOPS_JWT_SECRET:?set SENTINELOPS_JWT_SECRET}
+      SENTINELOPS_WEBHOOK_SECRET: ${SENTINELOPS_WEBHOOK_SECRET:-}
+      SENTINELOPS_ENVIRONMENT: local
+      SENTINELOPS_CORS_ORIGINS: http://localhost:8080
+      SENTINELOPS_INFRASTRUCTURE_PROVIDER: mock
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      db: {condition: service_healthy}
+
+  frontend:
+    build:
+      context: ./frontend
+      args: {VITE_API_BASE_URL: ""}
+    ports: ["8080:80"]
+    depends_on:
+      backend: {condition: service_started}
+
+volumes:
+  pgdata:
