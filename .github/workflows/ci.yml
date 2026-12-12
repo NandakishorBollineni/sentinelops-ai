@@ -51,7 +51,49 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sentinelops
+          POSTGRES_PASSWORD: sentinelops
+          POSTGRES_DB: sentinelops
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sentinelops"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t sentinelops-backend ./backend
-      - run: docker build -t sentinelops-frontend ./frontend
+      # The backend image bundles the built frontend, so its build context is the
+      # repository root. Building it from ./backend cannot work - that is what the
+      # first runs of this workflow got wrong.
+      - run: docker build -f backend/Dockerfile -t sentinelops-backend .
+      - run: docker build -f frontend/Dockerfile -t sentinelops-frontend ./frontend
+      # Build success is not the same as start success. Four faults only appeared
+      # when the container actually ran (a JSON-decoded CORS list, a missing
+      # Postgres driver, a scenario catalog outside the image, a hardcoded port),
+      # so the image is started here, against a real Postgres, and asked to prove
+      # it can migrate and answer its own readiness check.
+      - name: Container migrates and answers its readiness check
+        run: |
+          docker run -d --name sentinelops --network host \
+            -e PORT=8000 \
+            -e SENTINELOPS_ENVIRONMENT=production \
+            -e SENTINELOPS_DATABASE_URL="postgresql://sentinelops:sentinelops@localhost:5432/sentinelops" \
+            -e SENTINELOPS_JWT_SECRET="ci-secret-0123456789abcdef0123456789abcdef" \
+            -e SENTINELOPS_WEBHOOK_SECRET="ci-webhook-0123456789abcdef0123456789abcdef" \
+            sentinelops-backend
+          code=000
+          for _ in $(seq 1 60); do
+            code=$(curl -s -o /tmp/ready.json -w '%{http_code}' http://127.0.0.1:8000/api/v1/health/ready || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          docker logs sentinelops | tail -40
+          echo "readiness status: $code"
+          cat /tmp/ready.json || true
+          test "$code" = "200"
+          grep -q '"dialect":"postgresql"' /tmp/ready.json
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs sentinelops || true
