@@ -54,6 +54,10 @@ Nothing is marked resolved until verification passes, and no risky action runs w
 - The synthetic scenarios are test fixtures with known expected answers, not evidence of real-world detection accuracy.
 - No production hardening claims: no load testing, no multi-region, no SLA.
 
+## Screenshot
+
+![The incidents list in the demo organization, with one resolved CloudWatch incident.](docs/incidents.png)
+
 ## Source and licence
 
 This repository is the public overview of the project: description, live demo and licence. The source code is private.
